@@ -13,6 +13,11 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   bool _autoTestedOnOpen = false;
   bool _refreshingSubscription = false;
   bool _testingSpeed = false;
+  bool _autoEnabled = false;
+  Timer? _autoTimer;
+  Timer? _healthTimer;
+  Future<void> Function(bool force, bool quiet)? _autoTick;
+  Future<void> Function()? _healthTick;
 
   Future<void> _refreshSubscription() async {
     if (_refreshingSubscription) return;
@@ -26,6 +31,125 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
       );
     } finally {
       if (mounted) setState(() => _refreshingSubscription = false);
+    }
+  }
+
+  void _setAutoEnabled(bool enabled, {required bool paidMode}) {
+    if (_autoEnabled != enabled) setState(() => _autoEnabled = enabled);
+    _autoTimer?.cancel();
+    _healthTimer?.cancel();
+    _autoTimer = null;
+    _healthTimer = null;
+    if (enabled) {
+      _autoTimer = Timer.periodic(const Duration(minutes: 10), (_) {
+        _autoTick?.call(false, true);
+      });
+      if (paidMode) {
+        _healthTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+          _healthTick?.call();
+        });
+      }
+    }
+  }
+
+  String? _countryOf(Proxy proxy) {
+    final residential = _isHomeProxy(proxy);
+    for (final region in _nodeRegions) {
+      if (RegExp(region.$3, caseSensitive: false).hasMatch(proxy.name)) {
+        if (residential && region.$2 == '日本') return '日本家宽';
+        if (residential && region.$2 == '韩国') return '韩国家宽';
+        return region.$2;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _runAutoSelection(
+    _ShanhaiNodeCandidates candidates,
+    _ShanhaiNodeSelection selection,
+    bool isPaid, {
+    bool force = false,
+    bool quiet = false,
+  }) async {
+    if (!_autoEnabled && !force) return;
+    final country = isPaid
+        ? (_autoRegion ?? selection.selectedRegion?.$2)
+        : null;
+    if (isPaid && country == null) {
+      if (!quiet) _showNotice(context, '请先选择优选地区');
+      return;
+    }
+
+    Group? nestedGroup;
+    List<Proxy> targets;
+    if (isPaid) {
+      final autoGroupProxy = candidates.autoGroups
+          .where((proxy) => _countryOf(proxy) == country)
+          .firstOrNull;
+      nestedGroup = autoGroupProxy == null
+          ? null
+          : candidates.groups.getGroup(autoGroupProxy.name);
+      targets = (nestedGroup?.all ?? candidates.selectableAllNodes)
+          .where((proxy) =>
+              _isSpeedTestable(proxy) && _countryOf(proxy) == country)
+          .toList();
+    } else {
+      targets = candidates.selectableAllNodes
+          .where(_isSpeedTestable)
+          .toList();
+    }
+
+    if (targets.isEmpty) {
+      if (!quiet) {
+        _showNotice(context, isPaid ? '$country 暂无可优选节点' : '当前没有可优选节点');
+      }
+      return;
+    }
+    await _chooseRegion(
+      candidates.group,
+      targets,
+      nestedGroup: nestedGroup,
+      groupForNode: nestedGroup == null ? candidates.viaGroup : null,
+      currentNodeName: candidates.currentLeaf,
+      force: force,
+      quiet: quiet,
+    );
+  }
+
+  Future<void> _checkCurrentNodeHealth(
+    _ShanhaiNodeCandidates candidates,
+    bool isPaid,
+  ) async {
+    if (!isPaid || !_autoEnabled || _testingSpeed) return;
+    final currentName = candidates.currentLeaf;
+    if (currentName.isEmpty) {
+      await _autoTick?.call(true, true);
+      return;
+    }
+    final current = candidates.selectableAllNodes
+        .where((proxy) => proxy.name == currentName)
+        .firstOrNull;
+    if (current == null) {
+      await _autoTick?.call(true, true);
+      return;
+    }
+    setState(() => _testingSpeed = true);
+    try {
+      await ref.read(proxiesActionProvider.notifier).delayTest(
+            [current],
+            candidates.group.testUrl,
+          );
+    } catch (_) {
+      // A failed probe is handled by the forced fallback below.
+    } finally {
+      if (mounted) setState(() => _testingSpeed = false);
+    }
+    if (!mounted) return;
+    final realName =
+        ref.read(realSelectedProxyStateProvider(current.name)).proxyName;
+    final probe = ref.read(shanhaiProbeProvider)[realName];
+    if (probe?.available != true || (probe?.entryDelayMs ?? 0) <= 0) {
+      await _autoTick?.call(true, true);
     }
   }
 
@@ -126,66 +250,109 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     List<Proxy> candidates, {
     Group? nestedGroup,
     Group? Function(String name)? groupForNode,
+    String? currentNodeName,
+    bool force = true,
+    bool quiet = false,
   }) async {
     if (ref.read(coreStatusProvider) != CoreStatus.connected) {
-      _showNotice(context, '请先启动核心，再测速或切换节点');
+      if (!quiet) _showNotice(context, '请先启动核心，再测速或切换节点');
       return false;
     }
     final action = ref.read(proxiesActionProvider.notifier);
     final testable = candidates.where(_isSpeedTestable).toList();
-    if (testable.isEmpty) return false;
-    await action.delayTest(testable, nestedGroup?.testUrl ?? group.testUrl);
-    if (!mounted) return false;
-    ShanhaiProbeResult? probeOf(Proxy proxy) {
-      final realName = ref
-          .read(realSelectedProxyStateProvider(proxy.name))
-          .proxyName;
-      return ref.read(shanhaiProbeProvider)[realName];
-    }
-
-    final ranked =
-        testable.where((proxy) {
-          final probe = probeOf(proxy);
-          return probe?.available == true && (probe?.entryDelayMs ?? 0) > 0;
-        }).toList()..sort(
-          (a, b) => _probeRank(probeOf(a)).compareTo(_probeRank(probeOf(b))),
-        );
-    if (ranked.isEmpty) {
-      _showNotice(context, '没有代理可用且入口延迟可测的节点');
+    if (testable.isEmpty) {
+      if (!quiet) _showNotice(context, '当前地区没有可测速节点');
       return false;
     }
-    if (nestedGroup != null) {
-      final rootSelection =
-          ref.read(selectedProxyNameProvider(group.name)) ?? '';
-      if (rootSelection != nestedGroup.name) {
-        await action.changeProxy(
-          groupName: group.name,
-          proxyName: nestedGroup.name,
-        );
+    if (_testingSpeed) return false;
+    setState(() => _testingSpeed = true);
+    try {
+      await action.delayTest(testable, nestedGroup?.testUrl ?? group.testUrl);
+      if (!mounted) return false;
+      ShanhaiProbeResult? probeOf(Proxy proxy) {
+        final realName = ref
+            .read(realSelectedProxyStateProvider(proxy.name))
+            .proxyName;
+        return ref.read(shanhaiProbeProvider)[realName];
       }
-      await action.changeProxy(
-        groupName: nestedGroup.name,
-        proxyName: ranked.first.name,
-      );
-    } else {
-      final nodeGroup = groupForNode?.call(ranked.first.name);
-      if (nodeGroup == null) {
+
+      final ranked = testable
+          .where((proxy) {
+            final probe = probeOf(proxy);
+            return probe?.available == true && (probe?.entryDelayMs ?? 0) > 0;
+          })
+          .toList()
+        ..sort(
+          (a, b) => _probeRank(probeOf(a)).compareTo(_probeRank(probeOf(b))),
+        );
+      if (ranked.isEmpty) {
+        if (!quiet) _showNotice(context, '没有代理可用且入口延迟可测的节点');
+        return false;
+      }
+
+      final best = ranked.first;
+      final bestDelay = probeOf(best)?.entryDelayMs ?? 0;
+      final current = currentNodeName == null
+          ? null
+          : testable.where((proxy) => proxy.name == currentNodeName).firstOrNull;
+      final currentProbe = current == null ? null : probeOf(current);
+      final currentDelay = currentProbe?.entryDelayMs;
+      final shouldSwitch = force ||
+          current == null ||
+          currentProbe?.available != true ||
+          currentDelay == null ||
+          currentDelay <= 0 ||
+          currentDelay - bestDelay >= 100;
+      if (!shouldSwitch) {
+        if (!quiet) {
+          _showNotice(
+            context,
+            '当前节点已足够快（当前 $currentDelay ms，最快 $bestDelay ms），无需切换',
+          );
+        }
+        return false;
+      }
+      if (best.name == currentNodeName) return true;
+
+      if (nestedGroup != null) {
+        final rootSelection =
+            ref.read(selectedProxyNameProvider(group.name)) ?? '';
+        if (rootSelection != nestedGroup.name) {
+          await action.changeProxy(
+            groupName: group.name,
+            proxyName: nestedGroup.name,
+          );
+        }
         await action.changeProxy(
-          groupName: group.name,
-          proxyName: ranked.first.name,
+          groupName: nestedGroup.name,
+          proxyName: best.name,
         );
       } else {
-        await action.changeProxy(
-          groupName: nodeGroup.name,
-          proxyName: ranked.first.name,
-        );
-        await action.changeProxy(
-          groupName: group.name,
-          proxyName: nodeGroup.name,
-        );
+        final nodeGroup = groupForNode?.call(best.name);
+        if (nodeGroup == null) {
+          await action.changeProxy(
+            groupName: group.name,
+            proxyName: best.name,
+          );
+        } else {
+          await action.changeProxy(
+            groupName: nodeGroup.name,
+            proxyName: best.name,
+          );
+          await action.changeProxy(
+            groupName: group.name,
+            proxyName: nodeGroup.name,
+          );
+        }
       }
+      if (!quiet) _showNotice(context, '已切换最快节点：\${best.name}（\${bestDelay} ms）');
+      return true;
+    } catch (error) {
+      if (!quiet) _showNotice(context, '测速或切换失败：\${error.toString()}');
+      return false;
+    } finally {
+      if (mounted) setState(() => _testingSpeed = false);
     }
-    return true;
   }
 
   Widget _emptyNodePage(
@@ -484,70 +651,54 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     _ShanhaiNodeSelection selection,
     bool isPaid,
   ) {
-    final auto = selection.auto;
-    if (auto != null) {
-      final regionPattern = selection.selectedRegion?.$3;
-      final autoCandidates =
-          candidates.groups.getGroup(auto.name)?.all.where((proxy) {
-            return _isSpeedTestable(proxy) &&
-                (isPaid || !_isHomeProxy(proxy)) &&
-                (regionPattern == null ||
-                    RegExp(
-                      regionPattern,
-                      caseSensitive: false,
-                    ).hasMatch(proxy.name));
-          }).toList() ??
-          selection.regionNodes;
-      final canToggleAuto = selection.coreReady && autoCandidates.isNotEmpty;
-      return _switch(
-        context,
-        '自动优选',
-        selection.autoHint,
-        selection.autoSelected,
-        canToggleAuto
-            ? (value) async {
-                if (value) {
-                  final picked = await _chooseRegion(
-                    candidates.group,
-                    autoCandidates,
-                    nestedGroup: candidates.groups.getGroup(auto.name),
-                  );
-                  if (picked && mounted) {
-                    setState(
-                      () => _autoPickedRegion = selection.selectedRegion?.$2,
+    final hint = isPaid
+        ? '仅测试所选地区；每10分钟复测，快100ms以上才切换，当前节点失效时自动切换'
+        : '在全部可用节点中测速并切换最快节点；每10分钟自动复测';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _switch(
+          context,
+          isPaid ? '每10分钟自动优选' : '自动优选最快节点',
+          hint,
+          _autoEnabled,
+          _testingSpeed
+              ? null
+              : (value) {
+                  _setAutoEnabled(value, paidMode: isPaid);
+                  if (value) {
+                    unawaited(
+                      _runAutoSelection(
+                        candidates,
+                        selection,
+                        isPaid,
+                        force: true,
+                      ),
                     );
                   }
-                } else {
-                  setState(() => _autoPickedRegion = null);
-                }
-              }
-            : null,
-      );
-    }
-    final canQuickPick =
-        selection.coreReady && selection.regionNodes.isNotEmpty;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('自动优选', style: _t(context, 16, _ink, true)),
-                Text(selection.autoHint, style: _t(context, 12, _sub)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            onPressed: canQuickPick
-                ? () => _chooseRegion(candidates.group, selection.regionNodes)
-                : null,
-            child: const Text('测速并选最快'),
-          ),
-        ],
-      ),
+                },
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: _testingSpeed
+              ? null
+              : () {
+                  if (!_autoEnabled) {
+                    _setAutoEnabled(true, paidMode: isPaid);
+                  }
+                  unawaited(
+                    _runAutoSelection(
+                      candidates,
+                      selection,
+                      isPaid,
+                      force: true,
+                    ),
+                  );
+                },
+          icon: const GlyphIcon(AppGlyphs.speed),
+          label: const Text('立即测速并启用自动优选'),
+        ),
+      ],
     );
   }
 
@@ -555,31 +706,61 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     _ShanhaiNodeCandidates candidates,
     _ShanhaiNodeSelection selection,
     bool isPaid,
-  ) => _box(
-    Column(
-      children: [
-        Row(
-          children: [
+  ) {
+    final choices = <(String, String)>[];
+    if (isPaid) {
+      for (final region in candidates.availableRegions) {
+        if (candidates.selectableAllNodes.any(
+          (proxy) => _countryOf(proxy) == region.$2,
+        )) {
+          choices.add((region.$1, region.$2));
+        }
+      }
+      if (candidates.selectableAllNodes.any(
+        (proxy) => _countryOf(proxy) == '日本家宽',
+      )) {
+        choices.add(('🇯🇵', '日本家宽'));
+      }
+      if (candidates.selectableAllNodes.any(
+        (proxy) => _countryOf(proxy) == '韩国家宽',
+      )) {
+        choices.add(('🇰🇷', '韩国家宽'));
+      }
+    }
+    final selected = _autoRegion ?? selection.selectedRegion?.$2;
+    return _box(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (isPaid) ...[
             Text('优选地区', style: _t(context, 15, _ink, true)),
-            const Spacer(),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 4,
               children: [
-                for (final region in candidates.availableRegions)
+                for (final choice in choices)
                   Chip(
-                    label: '${region.$1} ${region.$2}',
-                    selected: selection.selectedRegion?.$2 == region.$2,
-                    onPressed: () => setState(() => _autoRegion = region.$2),
+                    label: '\${choice.$1} \${choice.$2}',
+                    selected: selected == choice.$2,
+                    onPressed: () {
+                      setState(() => _autoRegion = choice.$2);
+                      if (_autoEnabled) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          _autoTick?.call(true, false);
+                        });
+                      }
+                    },
                   ),
               ],
             ),
+            const SizedBox(height: 10),
           ],
-        ),
-        _buildAutoControl(candidates, selection, isPaid),
-      ],
-    ),
-  );
+          _buildAutoControl(candidates, selection, isPaid),
+        ],
+      ),
+    );
+  }
 
   List<Widget> _buildAllNodeWidgets(
     _ShanhaiNodeCandidates candidates,
@@ -735,6 +916,26 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     final now = ref.watch(selectedProxyNameProvider(group.name)) ?? '';
     final candidates = _collectNodeCandidates(groups, group, now, isPaid);
     final selection = _deriveNodeSelection(candidates, isPaid);
+    _autoTick = (force, quiet) => _runAutoSelection(
+          candidates,
+          selection,
+          isPaid,
+          force: force,
+          quiet: quiet,
+        );
+    _healthTick = () => _checkCurrentNodeHealth(candidates, isPaid);
+    if (candidates.currentLeaf.isNotEmpty) {
+      final currentRealName =
+          ref.watch(realSelectedProxyStateProvider(candidates.currentLeaf)).proxyName;
+      ref.listen<ShanhaiProbeResult?>(
+        shanhaiProbeProvider.select((state) => state[currentRealName]),
+        (previous, next) {
+          if (isPaid && _autoEnabled && next?.available == false) {
+            _autoTick?.call(true, true);
+          }
+        },
+      );
+    }
     return _page(
       context,
       _buildNodePageBody(
