@@ -136,12 +136,14 @@ class Service {
     Map<String, String> headers = const {},
     String? body,
     bool allowInsecure = false,
+    bool followRedirects = false,
   }) => methodChannel.invokeMapMethod<String, dynamic>('directHttp', {
     'url': url,
     'method': method,
     'headers': headers,
     if (body != null) 'body': body,
     'allowInsecure': allowInsecure,
+    'followRedirects': followRedirects,
   });
 
   (int, Future<bool>) restart(int expected, ServiceRunId run) {
