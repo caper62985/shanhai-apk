@@ -130,6 +130,18 @@ class Service {
     'timeoutMs': timeout.inMilliseconds,
   });
 
+  Future<Map<String, dynamic>?> directHttp(
+    String url, {
+    String method = 'GET',
+    Map<String, String> headers = const {},
+    String? body,
+  }) => methodChannel.invokeMapMethod<String, dynamic>('directHttp', {
+    'url': url,
+    'method': method,
+    'headers': headers,
+    if (body != null) 'body': body,
+  });
+
   (int, Future<bool>) restart(int expected, ServiceRunId run) {
     final revision = ++_commandRevision;
     final answer = _issue<int>('restart', revision, {
