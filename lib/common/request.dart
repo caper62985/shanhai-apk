@@ -15,6 +15,7 @@ import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/common/string.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/plugins/service.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' show basename, join;
 
@@ -101,8 +102,43 @@ class Request {
         );
   }
 
-  Future<Response<Uint8List>> getFileResponseForUrl(String url) async =>
-      _download<Uint8List>(url, ResponseType.bytes);
+  Future<Response<Uint8List>> getFileResponseForUrl(String url) async {
+    final target = downloadTarget(url);
+    if (Platform.isAndroid && target.uri.scheme == 'https') {
+      final headers = <String, String>{
+        ...target.headers,
+        HttpHeaders.cacheControlHeader: 'no-cache, no-store, max-age=0',
+        HttpHeaders.pragmaHeader: 'no-cache',
+      };
+      final direct = await Service().directHttp(
+        target.uri.toString(),
+        headers: headers,
+      );
+      if (direct == null) {
+        throw DioException(
+          requestOptions: RequestOptions(path: url),
+          message: '直连订阅请求没有返回结果',
+        );
+      }
+      final status = (direct['statusCode'] as num?)?.toInt() ?? 0;
+      final body = direct['body']?.toString() ?? '';
+      final response = Response<Uint8List>(
+        requestOptions: RequestOptions(path: url),
+        data: Uint8List.fromList(utf8.encode(body)),
+        statusCode: status,
+      );
+      if (status < 200 || status >= 300) {
+        throw DioException(
+          requestOptions: response.requestOptions,
+          response: response,
+          type: DioExceptionType.badResponse,
+          message: '直连订阅请求失败（HTTP $status）',
+        );
+      }
+      return response;
+    }
+    return _download<Uint8List>(url, ResponseType.bytes);
+  }
 
   Future<Response<String>> getTextResponseForUrl(String url) async {
     try {
