@@ -26,13 +26,6 @@ class Navigation implements NavigationPort {
         label: PageLabel.dashboard,
         builder: (_) => const ShanhaiHome(),
       ),
-      if (capturing)
-        NavigationItem(
-          glyph: AppGlyphs.requests,
-          label: PageLabel.requests,
-          builder: (_) => const RequestsView(),
-          modes: const [NavigationItemMode.desktop, NavigationItemMode.mobile],
-        ),
       NavigationItem(
         glyph: AppGlyphs.proxies,
         label: PageLabel.proxies,
@@ -43,12 +36,19 @@ class Navigation implements NavigationPort {
         label: PageLabel.profiles,
         builder: (_) => const ShanhaiMine(),
       ),
+      if (capturing)
+        NavigationItem(
+          glyph: AppGlyphs.requests,
+          label: PageLabel.requests,
+          builder: (_) => const RequestsView(),
+          modes: const [NavigationItemMode.desktop, NavigationItemMode.more],
+        ),
       if (!capturing)
         NavigationItem(
           glyph: AppGlyphs.requests,
           label: PageLabel.requests,
           builder: (_) => const RequestsView(),
-          modes: const [NavigationItemMode.desktop, NavigationItemMode.moreFull],
+          modes: const [NavigationItemMode.desktop, NavigationItemMode.more],
         ),
       if (openLogs)
         NavigationItem(
@@ -61,21 +61,18 @@ class Navigation implements NavigationPort {
         glyph: AppGlyphs.dataUsage,
         label: PageLabel.usage,
         builder: (_) => const UsageView(),
-        modes: [
-          if (trafficStatistics) NavigationItemMode.desktop,
-          NavigationItemMode.more,
-        ],
+        modes: const [NavigationItemMode.desktop, NavigationItemMode.more],
       ),
       NavigationItem(
         glyph: AppGlyphs.tools,
         label: PageLabel.tools,
         builder: (_) => const ToolsView(),
+        modes: const [NavigationItemMode.desktop, NavigationItemMode.more],
       ),
       NavigationItem(
         glyph: AppGlyphs.resources,
         label: PageLabel.resources,
         builder: (_) => const ShanhaiRules(),
-        modes: const [NavigationItemMode.more],
       ),
     ];
   }
