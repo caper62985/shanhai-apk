@@ -12,6 +12,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   String? _autoPickedRegion;
   bool _autoTestedOnOpen = false;
   bool _refreshingSubscription = false;
+  bool _testingSpeed = false;
 
   Future<void> _refreshSubscription() async {
     if (_refreshingSubscription) return;
@@ -28,7 +29,28 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     }
   }
 
-  Widget _toolbar(Profile? profile, {VoidCallback? onRetest}) {
+  Future<void> _runSpeedTest(List<Proxy> nodes, String testUrl) async {
+    if (_testingSpeed) return;
+    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+      _showNotice(context, '请先启动核心，再测速节点');
+      return;
+    }
+    if (nodes.isEmpty) {
+      _showNotice(context, '当前没有可测速节点');
+      return;
+    }
+    setState(() => _testingSpeed = true);
+    try {
+      await ref.read(proxiesActionProvider.notifier).delayTest(nodes, testUrl);
+      if (mounted) _showNotice(context, '测速完成，节点可用性和入口 TCP 延迟已更新');
+    } catch (error) {
+      if (mounted) _showNotice(context, '测速失败：${error.toString()}');
+    } finally {
+      if (mounted) setState(() => _testingSpeed = false);
+    }
+  }
+
+  Widget _toolbar(Profile? profile, {VoidCallback? onRetest, bool testing = false}) {
     final canRefresh = profile?.url.trim().isNotEmpty ?? false;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -676,7 +698,6 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   List<Widget> _buildNodePageBody(
     _ShanhaiNodeCandidates candidates,
     _ShanhaiNodeSelection selection,
-    List<Widget> cards,
     List<Profile> otherSubscriptions,
     bool isPaid,
   ) => [
@@ -687,14 +708,6 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     ),
     const SizedBox(height: 14),
     _buildRegionPicker(candidates, selection, isPaid),
-    if (cards.isNotEmpty) ...[
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Text('地区快速切换', style: _t(context, 14, _green, true)),
-      ),
-      const SizedBox(height: 4),
-      ...cards,
-    ],
     if (candidates.allNodes.isEmpty) _switchProfiles(otherSubscriptions),
     ..._buildAllNodeWidgets(candidates, selection, isPaid),
     if (candidates.allNodes.isEmpty)
@@ -722,24 +735,19 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     final now = ref.watch(selectedProxyNameProvider(group.name)) ?? '';
     final candidates = _collectNodeCandidates(groups, group, now, isPaid);
     final selection = _deriveNodeSelection(candidates, isPaid);
-    final cards = _buildRegionCards(candidates, selection, isPaid);
     return _page(
       context,
       _buildNodePageBody(
         candidates,
         selection,
-        cards,
         otherSubscriptions,
         isPaid,
       ),
       headerActions: _toolbar(
         profile,
+        testing: _testingSpeed,
         onRetest: selection.canRetest
-            ? () => unawaited(
-                ref
-                    .read(proxiesActionProvider.notifier)
-                    .delayTest(selection.speedTestNodes, group.testUrl),
-              )
+            ? () => unawaited(_runSpeedTest(selection.speedTestNodes, group.testUrl))
             : null,
       ),
     );
