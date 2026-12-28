@@ -32,10 +32,18 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     if (profile == null || profile.url.trim().isEmpty) return;
     setState(() => _refreshingSubscription = true);
     try {
-      await globalState.safeRun(
-        () => ref.read(profilesActionProvider.notifier).updateProfile(profile),
-        silence: false,
-      );
+      await globalState.safeRun(() async {
+        final account = ref.read(shanhaiAccountProvider);
+        if (account.hasStoredAuth) {
+          await ref.read(shanhaiAccountProvider.notifier).refresh();
+          final refreshed = ref.read(shanhaiAccountProvider);
+          if (refreshed.error == null &&
+              refreshed.subscriptionImportStatus == '订阅已同步。') {
+            return;
+          }
+        }
+        await ref.read(profilesActionProvider.notifier).updateProfile(profile);
+      }, silence: false);
     } finally {
       if (mounted) setState(() => _refreshingSubscription = false);
     }
