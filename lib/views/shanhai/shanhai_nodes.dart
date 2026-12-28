@@ -1,0 +1,747 @@
+part of 'shanhai.dart';
+
+class ShanhaiNodes extends ConsumerStatefulWidget {
+  const ShanhaiNodes({super.key});
+
+  @override
+  ConsumerState<ShanhaiNodes> createState() => _ShanhaiNodesState();
+}
+
+class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
+  String? _autoRegion;
+  String? _autoPickedRegion;
+  bool _autoTestedOnOpen = false;
+  bool _refreshingSubscription = false;
+
+  Future<void> _refreshSubscription() async {
+    if (_refreshingSubscription) return;
+    final profile = ref.read(currentProfileProvider);
+    if (profile == null || profile.url.trim().isEmpty) return;
+    setState(() => _refreshingSubscription = true);
+    try {
+      await globalState.safeRun(
+        () => ref.read(profilesActionProvider.notifier).updateProfile(profile),
+        silence: false,
+      );
+    } finally {
+      if (mounted) setState(() => _refreshingSubscription = false);
+    }
+  }
+
+  Widget _toolbar(Profile? profile, {VoidCallback? onRetest}) {
+    final canRefresh = profile?.url.trim().isNotEmpty ?? false;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.end,
+          children: [
+            if (onRetest != null)
+              TextButton.icon(
+                onPressed: onRetest,
+                icon: const GlyphIcon(AppGlyphs.speed, size: 16),
+                label: Text('测速', style: _t(context, 12, _green, true)),
+              ),
+            TextButton.icon(
+              onPressed: canRefresh && !_refreshingSubscription
+                  ? () => unawaited(_refreshSubscription())
+                  : null,
+              icon: _refreshingSubscription
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: ActivityIndicator(size: 16),
+                    )
+                  : const GlyphIcon(AppGlyphs.refresh, size: 16),
+              label: Text('刷新订阅', style: _t(context, 12, _green, true)),
+            ),
+          ],
+        ),
+        SizedBox(
+          width: 170,
+          child: Text(
+            '每日更新最快节点；测速失败或超时可刷新订阅',
+            textAlign: TextAlign.right,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: _t(context, 10, _sub),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _switchProfiles(List<Profile> profiles) {
+    if (profiles.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 14),
+        Text('其他已导入订阅', style: _t(context, 15, _green, true)),
+        const SizedBox(height: 8),
+        for (final profile in profiles)
+          _box(
+            Row(
+              children: [
+                Expanded(
+                  child: Text(profile.realLabel, style: _t(context, 15, _ink)),
+                ),
+                TextButton(
+                  onPressed: () => unawaited(
+                    _confirmAndSwitchProfile(context, ref, profile),
+                  ),
+                  child: const Text('切换并应用'),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<bool> _chooseRegion(
+    Group group,
+    List<Proxy> candidates, {
+    Group? nestedGroup,
+    Group? Function(String name)? groupForNode,
+  }) async {
+    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+      _showNotice(context, '请先启动核心，再测速或切换节点');
+      return false;
+    }
+    final action = ref.read(proxiesActionProvider.notifier);
+    final testable = candidates.where(_isSpeedTestable).toList();
+    if (testable.isEmpty) return false;
+    await action.delayTest(testable, nestedGroup?.testUrl ?? group.testUrl);
+    if (!mounted) return false;
+    ShanhaiProbeResult? probeOf(Proxy proxy) {
+      final realName = ref
+          .read(realSelectedProxyStateProvider(proxy.name))
+          .proxyName;
+      return ref.read(shanhaiProbeProvider)[realName];
+    }
+
+    final ranked =
+        testable.where((proxy) {
+          final probe = probeOf(proxy);
+          return probe?.available == true && (probe?.entryDelayMs ?? 0) > 0;
+        }).toList()..sort(
+          (a, b) => _probeRank(probeOf(a)).compareTo(_probeRank(probeOf(b))),
+        );
+    if (ranked.isEmpty) {
+      _showNotice(context, '没有代理可用且入口延迟可测的节点');
+      return false;
+    }
+    if (nestedGroup != null) {
+      final rootSelection =
+          ref.read(selectedProxyNameProvider(group.name)) ?? '';
+      if (rootSelection != nestedGroup.name) {
+        await action.changeProxy(
+          groupName: group.name,
+          proxyName: nestedGroup.name,
+        );
+      }
+      await action.changeProxy(
+        groupName: nestedGroup.name,
+        proxyName: ranked.first.name,
+      );
+    } else {
+      final nodeGroup = groupForNode?.call(ranked.first.name);
+      if (nodeGroup == null) {
+        await action.changeProxy(
+          groupName: group.name,
+          proxyName: ranked.first.name,
+        );
+      } else {
+        await action.changeProxy(
+          groupName: nodeGroup.name,
+          proxyName: ranked.first.name,
+        );
+        await action.changeProxy(
+          groupName: group.name,
+          proxyName: nodeGroup.name,
+        );
+      }
+    }
+    return true;
+  }
+
+  Widget _emptyNodePage(
+    BuildContext context,
+    Profile? profile,
+    List<Profile> otherSubscriptions,
+  ) => _page(context, [
+    Text('选节点', style: _t(context, 22, _ink, true)),
+    Text(
+      profile == null ? '还没有节点，请先导入订阅。' : '当前配置没有可显示节点。可刷新当前订阅，或切换到其他已导入订阅。',
+      style: _t(context, 15, _sub),
+    ),
+    _switchProfiles(otherSubscriptions),
+  ], headerActions: _toolbar(profile));
+
+  _ShanhaiNodeCandidates _collectNodeCandidates(
+    List<Group> groups,
+    Group group,
+    String now,
+    bool isPaid,
+  ) {
+    final autoNames = {
+      for (final candidate in groups)
+        if (candidate.type == GroupType.URLTest) candidate.name,
+    };
+    final autoGroups = group.all.where((proxy) {
+      if (!autoNames.contains(proxy.name)) return false;
+      final candidates = groups.getGroup(proxy.name)?.all;
+      return candidates?.any(
+            (candidate) =>
+                _isSpeedTestable(candidate) &&
+                (isPaid || !_isHomeProxy(candidate)),
+          ) ??
+          false;
+    }).toList();
+    final groupNames = {for (final candidate in groups) candidate.name};
+    final allByName = <String, Proxy>{};
+    for (final candidateGroup in [group, ...groups]) {
+      for (final proxy in candidateGroup.all) {
+        if (!groupNames.contains(proxy.name) && _isSpeedTestable(proxy)) {
+          allByName.putIfAbsent(proxy.name, () => proxy);
+        }
+      }
+    }
+    final allNodes = allByName.values.toList()..sort(_compareNodesByRegion);
+    final currentLeaf = groupNames.contains(now)
+        ? ref.watch(selectedProxyNameProvider(now)) ?? ''
+        : now;
+    Group? viaGroup(String name) => groups
+        .where(
+          (candidateGroup) =>
+              candidateGroup.type == GroupType.Selector &&
+              candidateGroup.hidden != true &&
+              group.all.any((proxy) => proxy.name == candidateGroup.name) &&
+              candidateGroup.all.any((proxy) => proxy.name == name),
+        )
+        .firstOrNull;
+    final accessibleNodes = allNodes
+        .where(
+          (proxy) =>
+              group.all.any((member) => member.name == proxy.name) ||
+              viaGroup(proxy.name) != null,
+        )
+        .toList();
+    final selectableAllNodes = accessibleNodes
+        .where((proxy) => isPaid || !_isHomeProxy(proxy))
+        .toList();
+    final availableRegions = _regions.where((region) {
+      final matcher = RegExp(region.$3, caseSensitive: false);
+      return accessibleNodes.any((proxy) => matcher.hasMatch(proxy.name)) ||
+          autoGroups.any((proxy) => matcher.hasMatch(proxy.name)) ||
+          region.$2 == '新加坡';
+    }).toList();
+    return _ShanhaiNodeCandidates(
+      groups: groups,
+      group: group,
+      now: now,
+      autoGroups: autoGroups,
+      allNodes: allNodes,
+      accessibleNodes: accessibleNodes,
+      selectableAllNodes: selectableAllNodes,
+      availableRegions: availableRegions,
+      currentLeaf: currentLeaf,
+      viaGroup: viaGroup,
+    );
+  }
+
+  _ShanhaiNodeSelection _deriveNodeSelection(
+    _ShanhaiNodeCandidates candidates,
+    bool isPaid,
+  ) {
+    final availableRegions = candidates.availableRegions;
+    final selectedRegion =
+        availableRegions
+            .where((region) => region.$2 == _autoRegion)
+            .firstOrNull ??
+        availableRegions
+            .where(
+              (region) => RegExp(
+                region.$3,
+                caseSensitive: false,
+              ).hasMatch(candidates.currentLeaf),
+            )
+            .firstOrNull ??
+        availableRegions.firstOrNull;
+    final allMatchedRegionNodes = selectedRegion == null
+        ? <Proxy>[]
+        : candidates.selectableAllNodes
+              .where(
+                (proxy) => RegExp(
+                  selectedRegion.$3,
+                  caseSensitive: false,
+                ).hasMatch(proxy.name),
+              )
+              .toList();
+    final regionNodes = allMatchedRegionNodes.where(_isSpeedTestable).toList();
+    final auto = selectedRegion == null
+        ? null
+        : candidates.autoGroups
+              .where(
+                (proxy) => RegExp(
+                  selectedRegion.$3,
+                  caseSensitive: false,
+                ).hasMatch(proxy.name),
+              )
+              .firstOrNull;
+    ShanhaiProbeResult? probeOf(Proxy proxy) {
+      final realName = ref
+          .watch(realSelectedProxyStateProvider(proxy.name))
+          .proxyName;
+      return ref.watch(shanhaiProbeProvider.select((state) => state[realName]));
+    }
+
+    final coreReady = ref.watch(coreStatusProvider) == CoreStatus.connected;
+    final autoSelected = _autoPickedRegion == selectedRegion?.$2;
+    final hasLockedHomeNodes =
+        !isPaid &&
+        selectedRegion != null &&
+        candidates.accessibleNodes.any(
+          (proxy) =>
+              RegExp(
+                selectedRegion.$3,
+                caseSensitive: false,
+              ).hasMatch(proxy.name) &&
+              _isHomeProxy(proxy),
+        );
+    final autoHint = !coreReady
+        ? '请先启动核心，再测速或切换节点'
+        : auto != null
+        ? '代理访问仅判断可用，再按入口 TCP 延迟选最快节点；不会后台持续重排'
+        : regionNodes.isNotEmpty
+        ? '代理访问仅判断可用；入口延迟只计 TCP 建连时间'
+        : hasLockedHomeNodes
+        ? '该地区匹配的是付费住宅节点，当前套餐不可选择'
+        : '当前配置没有该地区可测速节点，请检查订阅节点';
+    final speedTestNodes = candidates.selectableAllNodes
+        .where(_isSpeedTestable)
+        .toList();
+    final canRetest = coreReady && speedTestNodes.isNotEmpty;
+    if (!_autoTestedOnOpen &&
+        coreReady &&
+        speedTestNodes.any((proxy) => probeOf(proxy) == null)) {
+      _autoTestedOnOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(
+          ref
+              .read(proxiesActionProvider.notifier)
+              .delayTest(speedTestNodes, candidates.group.testUrl),
+        );
+      });
+    }
+    return _ShanhaiNodeSelection(
+      selectedRegion: selectedRegion,
+      regionNodes: regionNodes,
+      auto: auto,
+      probeOf: probeOf,
+      coreReady: coreReady,
+      autoSelected: autoSelected,
+      autoHint: autoHint,
+      speedTestNodes: speedTestNodes,
+      canRetest: canRetest,
+    );
+  }
+
+  List<Widget> _buildRegionCards(
+    _ShanhaiNodeCandidates candidates,
+    _ShanhaiNodeSelection selection,
+    bool isPaid,
+  ) {
+    final cards = <Widget>[];
+    for (final region in _regions) {
+      final card = _buildRegionCard(region, candidates, selection, isPaid);
+      if (card != null) cards.add(card);
+    }
+    return cards;
+  }
+
+  Widget? _buildRegionCard(
+    (String, String, String) region,
+    _ShanhaiNodeCandidates candidates,
+    _ShanhaiNodeSelection selection,
+    bool isPaid,
+  ) {
+    final (flag, label, pattern) = region;
+    final matcher = RegExp(pattern, caseSensitive: false);
+    final list = candidates.selectableAllNodes
+        .where((proxy) => matcher.hasMatch(proxy.name))
+        .toList();
+    final autoGroup = candidates.autoGroups
+        .where((proxy) => matcher.hasMatch(proxy.name))
+        .firstOrNull;
+    final options = autoGroup == null
+        ? list.where(_isSpeedTestable).toList()
+        : (candidates.groups.getGroup(autoGroup.name)?.all ?? const <Proxy>[])
+              .where(
+                (proxy) =>
+                    _isSpeedTestable(proxy) &&
+                    (isPaid || !_isHomeProxy(proxy)) &&
+                    matcher.hasMatch(proxy.name),
+              )
+              .toList();
+    final hasChoices = options.isNotEmpty;
+    if (!hasChoices && label != '新加坡') return null;
+    options.sort(
+      (a, b) => _probeRank(
+        selection.probeOf(a),
+      ).compareTo(_probeRank(selection.probeOf(b))),
+    );
+    final current =
+        list.any((proxy) => proxy.name == candidates.currentLeaf) ||
+        autoGroup?.name == candidates.now;
+    final bestProbe = options
+        .map(selection.probeOf)
+        .where(
+          (probe) => probe?.available == true && (probe?.entryDelayMs ?? 0) > 0,
+        )
+        .firstOrNull;
+    final failedProbe = options
+        .map(selection.probeOf)
+        .where((probe) => probe?.available == false)
+        .firstOrNull;
+    final allProbed =
+        options.isNotEmpty &&
+        options.every((proxy) => selection.probeOf(proxy) != null);
+    final statusText = !hasChoices
+        ? '无可用节点'
+        : bestProbe != null
+        ? _probeLabel(bestProbe)
+        : allProbed
+        ? _probeLabel(failedProbe)
+        : '未测速';
+    return _box(
+      Row(
+        children: [
+          Text(flag, style: _t(context, 28)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: _t(context, 17, _ink, true)),
+                Text(
+                  !hasChoices
+                      ? '当前配置暂无匹配节点'
+                      : current
+                      ? '当前使用'
+                      : '测速后按入口延迟优选',
+                  style: _t(context, 12, _sub),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            statusText,
+            style: _t(context, 13, _probeColor(bestProbe ?? failedProbe), true),
+          ),
+        ],
+      ),
+      active: current,
+      onTap: hasChoices && selection.coreReady
+          ? () => _chooseRegion(
+              candidates.group,
+              options,
+              nestedGroup: autoGroup == null
+                  ? null
+                  : candidates.groups.getGroup(autoGroup.name),
+              groupForNode: autoGroup == null ? candidates.viaGroup : null,
+            )
+          : null,
+    );
+  }
+
+  Widget _buildAutoControl(
+    _ShanhaiNodeCandidates candidates,
+    _ShanhaiNodeSelection selection,
+    bool isPaid,
+  ) {
+    final auto = selection.auto;
+    if (auto != null) {
+      final regionPattern = selection.selectedRegion?.$3;
+      final autoCandidates =
+          candidates.groups.getGroup(auto.name)?.all.where((proxy) {
+            return _isSpeedTestable(proxy) &&
+                (isPaid || !_isHomeProxy(proxy)) &&
+                (regionPattern == null ||
+                    RegExp(
+                      regionPattern,
+                      caseSensitive: false,
+                    ).hasMatch(proxy.name));
+          }).toList() ??
+          selection.regionNodes;
+      final canToggleAuto = selection.coreReady && autoCandidates.isNotEmpty;
+      return _switch(
+        context,
+        '自动优选',
+        selection.autoHint,
+        selection.autoSelected,
+        canToggleAuto
+            ? (value) async {
+                if (value) {
+                  final picked = await _chooseRegion(
+                    candidates.group,
+                    autoCandidates,
+                    nestedGroup: candidates.groups.getGroup(auto.name),
+                  );
+                  if (picked && mounted) {
+                    setState(
+                      () => _autoPickedRegion = selection.selectedRegion?.$2,
+                    );
+                  }
+                } else {
+                  setState(() => _autoPickedRegion = null);
+                }
+              }
+            : null,
+      );
+    }
+    final canQuickPick =
+        selection.coreReady && selection.regionNodes.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('自动优选', style: _t(context, 16, _ink, true)),
+                Text(selection.autoHint, style: _t(context, 12, _sub)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: canQuickPick
+                ? () => _chooseRegion(candidates.group, selection.regionNodes)
+                : null,
+            child: const Text('测速并选最快'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRegionPicker(
+    _ShanhaiNodeCandidates candidates,
+    _ShanhaiNodeSelection selection,
+    bool isPaid,
+  ) => _box(
+    Column(
+      children: [
+        Row(
+          children: [
+            Text('优选地区', style: _t(context, 15, _ink, true)),
+            const Spacer(),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final region in candidates.availableRegions)
+                  Chip(
+                    label: '${region.$1} ${region.$2}',
+                    selected: selection.selectedRegion?.$2 == region.$2,
+                    onPressed: () => setState(() => _autoRegion = region.$2),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        _buildAutoControl(candidates, selection, isPaid),
+      ],
+    ),
+  );
+
+  List<Widget> _buildAllNodeWidgets(
+    _ShanhaiNodeCandidates candidates,
+    _ShanhaiNodeSelection selection,
+    bool isPaid,
+  ) {
+    if (candidates.allNodes.isEmpty) return const [];
+    return [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          '全部节点（${candidates.allNodes.length}）',
+          style: _t(context, 17, _ink, true),
+        ),
+      ),
+      const SizedBox(height: 8),
+      for (final proxy in candidates.allNodes)
+        _buildNodeRow(proxy, candidates, selection, isPaid),
+    ];
+  }
+
+  Widget _buildNodeRow(
+    Proxy proxy,
+    _ShanhaiNodeCandidates candidates,
+    _ShanhaiNodeSelection selection,
+    bool isPaid,
+  ) => Builder(
+    builder: (context) {
+      final probe = selection.probeOf(proxy);
+      final region = _nodeRegions
+          .where(
+            (entry) =>
+                RegExp(entry.$3, caseSensitive: false).hasMatch(proxy.name),
+          )
+          .firstOrNull;
+      final locked = !isPaid && _isHomeProxy(proxy);
+      final direct = candidates.group.all.any(
+        (member) => member.name == proxy.name,
+      );
+      final via = direct ? null : candidates.viaGroup(proxy.name);
+      final unreachable = !direct && via == null;
+      final current = proxy.name == candidates.currentLeaf;
+      return Opacity(
+        opacity: locked ? 0.48 : 1,
+        child: _box(
+          Row(
+            children: [
+              Text(region?.$1 ?? '🌐', style: _t(context, 30)),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _nodeDisplayName(proxy.name, region?.$1),
+                      style: _t(context, 17, _ink, true),
+                    ),
+                    Text(
+                      locked
+                          ? '付费版专享 · 暂不可选'
+                          : current
+                          ? '当前使用'
+                          : unreachable
+                          ? '由其他策略组管理'
+                          : '点一下切换',
+                      style: _t(context, 12, _sub),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                _probeLabel(probe),
+                style: _t(context, 13, _probeColor(probe), true),
+              ),
+              if (locked)
+                const Padding(
+                  padding: EdgeInsets.only(left: 8),
+                  child: GlyphIcon(AppGlyphs.lock, color: _sub, size: 18),
+                )
+              else if (current)
+                const Padding(
+                  padding: EdgeInsets.only(left: 8),
+                  child: GlyphIcon(
+                    AppGlyphs.checkCircle,
+                    color: _green,
+                    size: 20,
+                  ),
+                ),
+            ],
+          ),
+          active: current,
+          onTap: locked || unreachable
+              ? null
+              : () async {
+                  if (via == null) {
+                    ref
+                        .read(proxiesActionProvider.notifier)
+                        .changeProxyDebounce(candidates.group.name, proxy.name);
+                    return;
+                  }
+                  final action = ref.read(proxiesActionProvider.notifier);
+                  await action.changeProxy(
+                    groupName: via.name,
+                    proxyName: proxy.name,
+                  );
+                  await action.changeProxy(
+                    groupName: candidates.group.name,
+                    proxyName: via.name,
+                  );
+                },
+        ),
+      );
+    },
+  );
+
+  List<Widget> _buildNodePageBody(
+    _ShanhaiNodeCandidates candidates,
+    _ShanhaiNodeSelection selection,
+    List<Widget> cards,
+    List<Profile> otherSubscriptions,
+    bool isPaid,
+  ) => [
+    Text('选节点', style: _t(context, 22, _ink, true)),
+    Text(
+      selection.coreReady ? '入口延迟只计 TCP 建连时间；代理访问测试仅判断可用性' : '请先启动核心，才能测试节点延迟',
+      style: _t(context, 12, _sub),
+    ),
+    const SizedBox(height: 14),
+    _buildRegionPicker(candidates, selection, isPaid),
+    if (cards.isNotEmpty) ...[
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Text('地区快速切换', style: _t(context, 14, _green, true)),
+      ),
+      const SizedBox(height: 4),
+      ...cards,
+    ],
+    if (candidates.allNodes.isEmpty) _switchProfiles(otherSubscriptions),
+    ..._buildAllNodeWidgets(candidates, selection, isPaid),
+    if (candidates.allNodes.isEmpty)
+      Text('当前配置没有可直接选择的节点', style: _t(context, 14, _sub)),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = ref.watch(groupsProvider);
+    final profile = ref.watch(currentProfileProvider);
+    final currentProfileId = ref.watch(currentProfileIdProvider);
+    final otherSubscriptions = ref
+        .watch(profilesProvider)
+        .where(
+          (candidate) =>
+              candidate.id != currentProfileId &&
+              candidate.url.trim().isNotEmpty,
+        )
+        .toList();
+    final group = _mainGroup(groups, preferredName: profile?.currentGroupName);
+    final isPaid = _isPaid(profile);
+    if (group == null) {
+      return _emptyNodePage(context, profile, otherSubscriptions);
+    }
+    final now = ref.watch(selectedProxyNameProvider(group.name)) ?? '';
+    final candidates = _collectNodeCandidates(groups, group, now, isPaid);
+    final selection = _deriveNodeSelection(candidates, isPaid);
+    final cards = _buildRegionCards(candidates, selection, isPaid);
+    return _page(
+      context,
+      _buildNodePageBody(
+        candidates,
+        selection,
+        cards,
+        otherSubscriptions,
+        isPaid,
+      ),
+      headerActions: _toolbar(
+        profile,
+        onRetest: selection.canRetest
+            ? () => unawaited(
+                ref
+                    .read(proxiesActionProvider.notifier)
+                    .delayTest(selection.speedTestNodes, group.testUrl),
+              )
+            : null,
+      ),
+    );
+  }
+}

@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:icon="@mipmap/shanhai_launcher"
+        android:label="山海"
+        tools:replace="android:icon,android:label">
+        <service
+            android:name=".TileService"
+            android:label="山海"
+            tools:replace="android:label" />
+    </application>
+</manifest>

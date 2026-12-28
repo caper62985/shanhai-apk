@@ -1,0 +1,849 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:fl_clash/common/app_localizations.dart';
+import 'package:fl_clash/common/app_update.dart';
+import 'package:fl_clash/common/exception.dart';
+import 'package:fl_clash/common/l10n_labels.dart';
+import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/form/form.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/pages/editor.dart';
+import 'package:fl_clash/providers/mitm.dart';
+import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/about.dart';
+import 'package:fl_clash/views/config/rules.dart';
+import 'package:fl_clash/views/config/scripts.dart';
+import 'package:fl_clash/views/profiles/extend/added_rules.dart';
+import 'package:fl_clash/views/proxies/proxies.dart';
+import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import '../helpers/added_rules_page.dart';
+import '../helpers/context_menu.dart';
+import '../helpers/glyph_finders.dart';
+import '../helpers/module_reads.dart';
+import '../helpers/test_app.dart';
+import '../helpers/test_database_providers.dart';
+import '../plugins/code_forge/support.dart';
+import '../helpers/host_scaffold.dart';
+
+class _PendingAdapter implements HttpClientAdapter {
+  final response = Completer<ResponseBody>();
+  int requests = 0;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) {
+    requests++;
+    return response.future;
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _TestScripts extends Scripts {
+  _TestScripts(this.initial);
+
+  final List<Script> initial;
+  final orders = <(int, int)>[];
+
+  @override
+  Stream<List<Script>> build() => Stream.value(initial);
+
+  @override
+  void order(int oldIndex, int newIndex) {
+    orders.add((oldIndex, newIndex));
+  }
+}
+
+class _RecordingScriptsAction extends ScriptsAction {
+  final updated = <Script>[];
+  final attempts = <String>[];
+  bool accept = false;
+
+  @override
+  Future<bool> save(String label, String text, {int? id, String? url}) async {
+    attempts.add(label);
+    return accept;
+  }
+
+  @override
+  Future<void> updateScript(Script script) async {
+    updated.add(script);
+  }
+}
+
+Override _moduleNaming(String policy) =>
+    enabledMitmModulesProvider.overrideWith(
+      (_) async => [
+        (
+          module: MitmModule(
+            id: 1,
+            name: 'Sample',
+            lastUpdateTime: DateTime(2026),
+            order: 0,
+          ),
+          details: moduleDetails(
+            '',
+            moduleRead(
+              rules: [
+                moduleRule(1, 'DOMAIN,a.example', policy, builtin: false),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+
+void main() {
+  setUpAll(() {
+    // AboutView reads globalState.packageInfo, which only the real app bootstrap
+    // populates.
+    globalState.packageInfo = PackageInfo(
+      appName: 'FlClash',
+      packageName: 'com.follow.clash',
+      version: '0.0.0',
+      buildNumber: '1',
+    );
+  });
+
+  Future<void> openProxiesMenu(WidgetTester tester) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byGlyph(AppGlyphs.more),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Finder inMenu(Finder finder) =>
+      find.descendant(of: find.byType(PopupMenu), matching: finder);
+
+  testWidgets('the proxies menu picks the style from a sub menu', (
+    tester,
+  ) async {
+    final container = containerFor(tester);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ProxiesView()),
+      ),
+    );
+    await tester.pump();
+    final l10n = currentAppLocalizations;
+
+    await openProxiesMenu(tester);
+    expect(inMenu(find.text(l10n.iconStyle)), findsOneWidget);
+
+    await tester.tap(inMenu(find.text(l10n.style)));
+    await tester.pumpAndSettle();
+    await tester.tap(inMenu(find.text(ProxiesType.tab.label)));
+    await tester.pumpAndSettle();
+
+    expect(container.read(proxiesStyleSettingProvider).type, ProxiesType.tab);
+    expect(find.byType(PopupMenu), findsNothing);
+
+    expect(find.byTooltip(l10n.scrollToSelected), findsOneWidget);
+    await openProxiesMenu(tester);
+    expect(inMenu(find.text(l10n.iconStyle)), findsNothing);
+    expect(inMenu(find.text(l10n.scrollToSelected)), findsNothing);
+    expect(
+      tester.getTopLeft(inMenu(find.text(l10n.style))).dy,
+      lessThan(tester.getTopLeft(inMenu(find.byType(Divider)).first).dy),
+    );
+    expect(tester.takeException(), null);
+  });
+
+  testWidgets('the proxies menu sorts by delay and hides timed-out proxies', (
+    tester,
+  ) async {
+    final container = containerFor(tester);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ProxiesView()),
+      ),
+    );
+    await tester.pump();
+    final l10n = currentAppLocalizations;
+
+    await openProxiesMenu(tester);
+    await tester.tap(inMenu(find.text(l10n.sort)));
+    await tester.pumpAndSettle();
+    await tester.tap(inMenu(find.text(l10n.delay)));
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(proxiesStyleSettingProvider).sortType,
+      ProxiesSortType.delay,
+    );
+
+    await openProxiesMenu(tester);
+    expect(
+      inMenu(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text(l10n.hideTimeoutProxies),
+            matching: find.byType(Row),
+          ),
+          matching: find.byGlyph(AppGlyphs.check),
+        ),
+      ),
+      findsNothing,
+    );
+    await tester.tap(inMenu(find.text(l10n.hideTimeoutProxies)));
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(proxiesStyleSettingProvider).hideTimeoutProxies,
+      isTrue,
+    );
+    expect(find.byType(PopupMenu), findsNothing);
+  });
+
+  testWidgets('about view shows Shanhai and GPL without upstream links', (
+    tester,
+  ) async {
+    final container = containerFor(tester);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: AboutView()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(AboutView), findsOneWidget);
+    expect(find.text('山海'), findsOneWidget);
+    expect(find.text('GPL-3.0'), findsOneWidget);
+    expect(find.textContaining('遵循 GPL-3.0'), findsOneWidget);
+    expect(find.textContaining('FlClash'), findsNothing);
+    expect(find.textContaining('Concord'), findsNothing);
+    expect(find.textContaining('github.com'), findsNothing);
+    expect(find.textContaining('t.me'), findsNothing);
+    expect(find.text('Telegram'), findsNothing);
+    expect(
+      find.widgetWithText(ListHeader, currentAppLocalizations.more),
+      findsNothing,
+    );
+    final neutralPlate = find.ancestor(
+      of: find.byGlyph(AppGlyphs.autoCheckUpdate),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is SizedBox && widget.width == 40 && widget.height == 40,
+      ),
+    );
+    expect(neutralPlate, findsOneWidget);
+    expect(find.byType(GlyphBadge), findsNothing);
+
+    container
+        .read(themeSettingProvider.notifier)
+        .update((state) => state.copyWith(filledPrefixIcons: true));
+    await tester.pump();
+    expect(find.byType(GlyphBadge), findsNWidgets(2));
+    expectVariedGlyphSections([]);
+    final hero = find.byWidgetPredicate(
+      (widget) => widget.runtimeType.toString() == '_AboutHero',
+    );
+    expect(
+      tester.getRect(hero).top,
+      tester.getRect(find.byType(AppBar)).bottom + 12,
+    );
+    expect(tester.takeException(), null);
+
+    final scrollables = find.byType(Scrollable);
+    if (scrollables.evaluate().isNotEmpty) {
+      for (var index = 0; index < 4; index++) {
+        await tester.drag(scrollables.first, const Offset(0, -400));
+        await tester.pump();
+      }
+    }
+    expect(tester.takeException(), null);
+  });
+
+  group('about view update check', () {
+    Future<ProviderContainer> pumpAbout(WidgetTester tester) async {
+      final container = containerFor(tester, size: const Size(1400, 2000));
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TestApp(child: AboutView()),
+        ),
+      );
+      await tester.pump();
+      return container;
+    }
+
+    testWidgets('spins while any check runs and only then', (tester) async {
+      final container = await pumpAbout(tester);
+
+      expect(
+        tester.widget<LoadingBar>(find.byType(LoadingBar)).active,
+        isFalse,
+      );
+
+      container.read(appUpdateStateProvider.notifier).value =
+          const UpdateChecking(user: false);
+      await tester.pump();
+
+      expect(tester.widget<LoadingBar>(find.byType(LoadingBar)).active, isTrue);
+
+      container.read(appUpdateStateProvider.notifier).value = const UpdateReady(
+        'v9.9.9',
+        '/tmp/update',
+      );
+      await tester.pump();
+
+      expect(
+        tester.widget<LoadingBar>(find.byType(LoadingBar)).active,
+        isFalse,
+      );
+    });
+
+    testWidgets('opens the update in front even with a stopped core', (
+      tester,
+    ) async {
+      final container = await pumpAbout(tester);
+      container.read(coreStatusProvider.notifier).value =
+          CoreStatus.disconnected;
+      container.read(appUpdateStateProvider.notifier).value = const UpdateReady(
+        'v9.9.9',
+        '/tmp/update',
+      );
+
+      await tester.tap(find.text(currentAppLocalizations.checkUpdate));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(currentAppLocalizations.installUpdate).hitTestable(),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('opens the update card instead of asking again', (
+      tester,
+    ) async {
+      final container = await pumpAbout(tester);
+      container.read(appUpdateStateProvider.notifier).value = const UpdateReady(
+        'v9.9.9',
+        '/tmp/update',
+      );
+
+      await tester.tap(find.text(currentAppLocalizations.checkUpdate));
+      await tester.pumpAndSettle();
+
+      expect(find.text(currentAppLocalizations.installUpdate), findsOneWidget);
+      expect(
+        container.read(appUpdateStateProvider),
+        isA<UpdateReady>(),
+        reason: 'the check left the download alone',
+      );
+    });
+  });
+
+  testWidgets('about view sets updates between the hero and contributors', (
+    tester,
+  ) async {
+    final container = containerFor(tester, size: const Size(1400, 2000));
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: AboutView()),
+      ),
+    );
+    await tester.pump();
+    final l10n = currentAppLocalizations;
+    final hero = find.byWidgetPredicate(
+      (widget) => widget.runtimeType.toString() == '_AboutHero',
+    );
+    final update = tester.getRect(find.widgetWithText(ListHeader, l10n.update));
+    expect(update.top, greaterThan(tester.getRect(hero).bottom));
+    expect(
+      update.bottom,
+      lessThan(tester.getRect(find.text(l10n.autoCheckUpdate)).top),
+    );
+    expect(
+      tester.getRect(find.text(l10n.autoCheckUpdate)).top,
+      lessThan(tester.getRect(find.text(l10n.updateChannel)).top),
+    );
+    expect(
+      find.widgetWithText(ListHeader, l10n.otherContributors),
+      findsNothing,
+    );
+    expect(find.byGlyph(AppGlyphs.autoCheckUpdate), findsOneWidget);
+    expect(find.byGlyph(AppGlyphs.updateChannel), findsOneWidget);
+    final titleStart = tester.getRect(find.text(l10n.autoCheckUpdate)).left;
+    expect(tester.getRect(find.text(l10n.autoCheckUpdate)).left, titleStart);
+    expect(tester.getRect(find.text(l10n.updateChannel)).left, titleStart);
+    expect(container.read(appSettingProvider).autoCheckUpdate, isTrue);
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(ListItem, l10n.autoCheckUpdate),
+        matching: find.byType(Switch),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(appSettingProvider).autoCheckUpdate, isFalse);
+
+    expect(
+      container.read(appSettingProvider).updateChannel,
+      UpdateChannel.stable,
+    );
+    await tester.tap(find.text(l10n.updateChannel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.updateChannelPre));
+    await tester.pumpAndSettle();
+    expect(container.read(appSettingProvider).updateChannel, UpdateChannel.pre);
+    expect(find.text(l10n.updateChannelPre), findsOneWidget);
+    expect(tester.takeException(), null);
+  });
+
+  testWidgets('about view shows progress while checking for updates', (
+    tester,
+  ) async {
+    final container = containerFor(tester);
+    final originalAdapter = request.dio.httpClientAdapter;
+    addTearDown(() => request.dio.httpClientAdapter = originalAdapter);
+    final adapter = _PendingAdapter();
+    request.dio.httpClientAdapter = adapter;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: AboutView()),
+      ),
+    );
+    await tester.pump();
+    expect(tester.widget<LoadingBar>(find.byType(LoadingBar)).active, isFalse);
+
+    await tester.tap(find.text('Check for updates'));
+    await tester.pump();
+    expect(tester.widget<LoadingBar>(find.byType(LoadingBar)).active, isTrue);
+
+    await tester.tap(find.text('Check for updates'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(adapter.requests, 1);
+
+    adapter.response.complete(
+      ResponseBody.fromString(
+        jsonEncode({
+          'versionCode': 1,
+          'versionName': 'v0.0.0',
+          'apkUrl': 'https://shanhai.xyz.ci/shanhai/shanhai.apk',
+          'sha256': '',
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<LoadingBar>(find.byType(LoadingBar)).active, isFalse);
+    expect(find.text('The app is already up to date'), findsOneWidget);
+    expect(tester.takeException(), null);
+  });
+
+  testWidgets('scripts view lists scripts and offers the add menu', (
+    tester,
+  ) async {
+    final scripts = List.generate(
+      4,
+      (index) => Script(
+        id: index + 1,
+        label: 'Script $index',
+        lastUpdateTime: DateTime(2026, 1, index + 1),
+      ),
+    );
+    final container = containerFor(
+      tester,
+      overrides: [scriptsProvider.overrideWith(() => _TestScripts(scripts))],
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ScriptsView()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(ScriptsView), findsOneWidget);
+    expect(find.text('Script 0'), findsOneWidget);
+    expect(find.text('Script 3'), findsOneWidget);
+    expect(find.byGlyph(AppGlyphs.more), findsNothing);
+    expect(find.text('Local'), findsNWidgets(4));
+    expect(tester.takeException(), null);
+
+    await tester.tap(find.byTooltip('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start from scratch'), findsOneWidget);
+    expect(find.text('Import from URL'), findsOneWidget);
+    expect(find.text('Import from file'), findsOneWidget);
+  });
+
+  testWidgets('a name-only script asks on back and allows retry', (
+    tester,
+  ) async {
+    await tester.runAsync(initEditorNative);
+    final action = _RecordingScriptsAction();
+    final container = containerFor(
+      tester,
+      overrides: [
+        scriptsProvider.overrideWith(() => _TestScripts(const [])),
+        scriptsActionProvider.overrideWith(() => action),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ScriptsView()),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start from scratch'));
+    await settle(tester, 22);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(EditorPage),
+        matching: find.byType(TextField),
+      ),
+      'Named',
+    );
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await settle(tester, 12);
+
+    expect(find.text('Save the changes?'), findsOneWidget);
+    await tester.tap(find.text(currentAppLocalizations.confirm));
+    await settle(tester, 12);
+    expect(action.attempts, ['Named']);
+    expect(find.byType(EditorPage), findsOneWidget);
+
+    action.accept = true;
+    await tester.tap(find.byTooltip(currentAppLocalizations.save));
+    await settle(tester, 12);
+    expect(action.attempts, ['Named', 'Named']);
+    expect(find.byType(EditorPage), findsNothing);
+  });
+
+  testWidgets('scripts view offers sync only for scripts with a source URL', (
+    tester,
+  ) async {
+    const url = 'https://example.com/remote.js';
+    final local = Script(
+      id: 1,
+      label: 'Local script',
+      lastUpdateTime: DateTime(2026),
+    );
+    final remote = Script(
+      id: 2,
+      label: 'Remote script',
+      lastUpdateTime: DateTime(2026),
+      url: url,
+    );
+    final action = _RecordingScriptsAction();
+    final container = containerFor(
+      tester,
+      overrides: [
+        scriptsProvider.overrideWith(() => _TestScripts([local, remote])),
+        scriptsActionProvider.overrideWith(() => action),
+      ],
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ScriptsView()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text(url), findsNothing);
+    expect(find.byType(LastUpdateTimeText), findsNWidgets(2));
+    expect(find.text('Local'), findsOneWidget);
+    expect(find.text('Remote'), findsOneWidget);
+
+    await rightClick(tester, find.text('Local script'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+    expect(find.text('Sync'), findsNothing);
+    expect(find.text('URL'), findsNothing);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('Remote script'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sync'), findsOneWidget);
+    expect(find.text('URL'), findsOneWidget);
+
+    await tester.tap(find.text('Sync'));
+    await tester.pump();
+
+    expect(action.updated, [remote]);
+  });
+
+  testWidgets('scripts view reorders a script by its handle in sort mode', (
+    tester,
+  ) async {
+    final scripts = List.generate(
+      3,
+      (index) => Script(
+        id: index + 1,
+        label: 'Script $index',
+        lastUpdateTime: DateTime(2026),
+      ),
+    );
+    final notifier = _TestScripts(scripts);
+    final container = containerFor(
+      tester,
+      overrides: [scriptsProvider.overrideWith(() => notifier)],
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ScriptsView()),
+      ),
+    );
+    await tester.pump();
+
+    final to = tester.getCenter(find.text('Script 2'));
+    final pressed = await tester.startGesture(
+      tester.getCenter(find.text('Script 0')),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await pressed.moveTo(to + const Offset(0, 100));
+    await tester.pump();
+    await pressed.up();
+    await tester.pumpAndSettle();
+    expect(notifier.orders, isEmpty);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Sort'));
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(SortHandle).first),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await gesture.moveTo(
+      Offset(tester.getCenter(find.byType(SortHandle).first).dx, to.dy + 100),
+    );
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(notifier.orders, [(0, 2)]);
+  });
+
+  testWidgets('scripts view renders an empty state without scripts', (
+    tester,
+  ) async {
+    final container = containerFor(
+      tester,
+      overrides: [scriptsProvider.overrideWith(() => _TestScripts(const []))],
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ScriptsView()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(ScriptsView), findsOneWidget);
+    expect(find.text('Script 0'), findsNothing);
+    expect(tester.takeException(), null);
+  });
+
+  testWidgets('standard extension renders added rules and selection state', (
+    tester,
+  ) async {
+    final profile = Profile.normal();
+    final addedRules = List.generate(
+      6,
+      (index) => Rule(
+        id: 300 + index,
+        content: 'added$index.com',
+        ruleTarget: 'DIRECT',
+        order: index.toString(),
+      ),
+    );
+    final globalRules = List.generate(
+      3,
+      (index) => Rule(
+        id: 400 + index,
+        content: 'global$index.com',
+        ruleTarget: 'DIRECT',
+        order: index.toString(),
+      ),
+    );
+    final container = containerFor(
+      tester,
+      profiles: [profile],
+      overrides: [
+        currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+        profileRulesProvider.overrideWith2((_) => TestProfileRules(addedRules)),
+        globalRulesProvider.overrideWith(() => TestGlobalRules(globalRules)),
+        profileDisabledRuleIdsProvider.overrideWith2(
+          (_) => TestProfileDisabledRuleIds(const []),
+        ),
+        clashConfigProvider(
+          profile.id,
+        ).overrideWithValue(const AsyncData(ClashConfig())),
+      ],
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: TestApp(
+          child: ProfileIdProvider(
+            profileId: profile.id,
+            child: const HostScaffold(
+              body: CustomScrollView(slivers: [AddedRulesContent()]),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(AddedRulesContent), findsOneWidget);
+    expect(find.text('added0.com'), findsOneWidget);
+    expect(tester.takeException(), null);
+
+    final scrollables = find.byType(Scrollable);
+    if (scrollables.evaluate().isNotEmpty) {
+      for (var index = 0; index < 4; index++) {
+        await tester.drag(scrollables.first, const Offset(0, -400));
+        await tester.pump();
+      }
+    }
+    expect(tester.takeException(), null);
+  });
+
+
+  testWidgets('the global added rules page opens where they are added in a '
+      'sheet over itself', (tester) async {
+    final profile = Profile.normal();
+    final container = containerFor(
+      tester,
+      profiles: [profile],
+      overrides: [
+        currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+        profileRulesProvider.overrideWith2((_) => TestProfileRules(const [])),
+        globalRulesProvider.overrideWith(() => TestGlobalRules(const [])),
+        profileDisabledRuleIdsProvider.overrideWith2(
+          (_) => TestProfileDisabledRuleIds(const []),
+        ),
+        clashConfigProvider(
+          profile.id,
+        ).overrideWithValue(const AsyncData(ClashConfig())),
+      ],
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: TestApp(
+          child: ProfileIdProvider(
+            profileId: profile.id,
+            child: const HostScaffold(
+              body: CustomScrollView(slivers: [AddedRulesContent()]),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final l10n = currentAppLocalizations;
+
+    await tester.tap(find.text(l10n.controlGlobalAddedRules));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.goToConfigureAddedRules));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AddedRulesView), findsOneWidget);
+    expect(find.text(l10n.editGlobalRules), findsOneWidget);
+    expect(tester.takeException(), null);
+  });
+  testWidgets('the global added rules row counts the ones this profile keeps '
+      'and the page opens their editor from a row', (tester) async {
+    final profile = Profile.normal();
+    const rules = [
+      Rule(id: 1, ruleAction: RuleAction.DOMAIN, content: 'a.com'),
+      Rule(id: 2, ruleAction: RuleAction.DOMAIN, content: 'b.com'),
+    ];
+    final container = containerFor(
+      tester,
+      profiles: [profile],
+      overrides: [
+        currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+        profileRulesProvider.overrideWith2((_) => TestProfileRules(const [])),
+        globalRulesProvider.overrideWith(() => TestGlobalRules(rules)),
+        profileDisabledRuleIdsProvider.overrideWith2(
+          (_) => TestProfileDisabledRuleIds(const [2]),
+        ),
+        clashConfigProvider(
+          profile.id,
+        ).overrideWithValue(const AsyncData(ClashConfig())),
+      ],
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: TestApp(
+          child: ProfileIdProvider(
+            profileId: profile.id,
+            child: const HostScaffold(
+              body: CustomScrollView(slivers: [AddedRulesContent()]),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final l10n = currentAppLocalizations;
+
+    expect(find.text('1/2'), findsOneWidget);
+    await tester.tap(find.text(l10n.controlGlobalAddedRules));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.editGlobalRules), findsOneWidget);
+    expect(find.byTooltip(l10n.goToConfigureAddedRules), findsNothing);
+    await tester.tap(find.text(l10n.goToConfigureAddedRules));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AddedRulesView), findsOneWidget);
+    expect(tester.takeException(), null);
+  });
+}
