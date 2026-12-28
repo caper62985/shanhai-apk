@@ -980,7 +980,10 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
         profile,
         testing: _testingSpeed,
         onRetest: selection.canRetest
-            ? () => unawaited(_runSpeedTest(selection.speedTestNodes, group.testUrl))
+            ? () => unawaited(_runSpeedTest(
+                selection.speedTestNodes,
+                group.testUrl ?? 'https://www.gstatic.com/generate_204',
+              ))
             : null,
       ),
     );
