@@ -701,26 +701,28 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                   }
                 },
         ),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          onPressed: _testingSpeed
-              ? null
-              : () {
-                  if (!_autoEnabled) {
-                    _setAutoEnabled(true, paidMode: isPaid);
-                  }
-                  unawaited(
-                    _runAutoSelection(
-                      candidates,
-                      selection,
-                      isPaid,
-                      force: true,
-                    ),
-                  );
-                },
-          icon: const GlyphIcon(AppGlyphs.speed),
-          label: const Text('立即测速并启用自动优选'),
-        ),
+        if (isPaid) ...[
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _testingSpeed
+                ? null
+                : () {
+                    if (!_autoEnabled) {
+                      _setAutoEnabled(true, paidMode: true);
+                    }
+                    unawaited(
+                      _runAutoSelection(
+                        candidates,
+                        selection,
+                        true,
+                        force: true,
+                      ),
+                    );
+                  },
+            icon: const GlyphIcon(AppGlyphs.speed),
+            label: const Text('立即测速并启用自动优选'),
+          ),
+        ],
       ],
     );
   }
