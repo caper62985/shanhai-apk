@@ -150,5 +150,12 @@ jobs:
             echo '- Build: ARM64 release APK compiled successfully.'
             echo "- Package/version: ci.xyz.shanhai.app, 2026.12.25.1 (pubspec build number ${base_build_number}; ARM64 split code $((base_build_number + 2000)))."
             echo '- Native libraries: Concord core, JNI bridge, and `libconcord_tsnet.so` verified.'
-            echo '- Distribution: no Release or Actions artifact was created.'
+            echo '- Distribution: test-only Actions artifact (24-hour retention); no update-source upload or Release.'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload temporary test APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shanhai-0417-tailscale-arm64-test-apk
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          if-no-files-found: error
+          retention-days: 1
