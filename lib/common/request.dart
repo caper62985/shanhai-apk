@@ -107,6 +107,7 @@ class Request {
     if (Platform.isAndroid && target.uri.scheme == 'https') {
       final headers = <String, String>{
         ...target.headers,
+        if (_userAgent case final userAgent?) HttpHeaders.userAgentHeader: userAgent(),
         HttpHeaders.cacheControlHeader: 'no-cache, no-store, max-age=0',
         HttpHeaders.pragmaHeader: 'no-cache',
       };
