@@ -28,6 +28,8 @@ jobs:
           channel: stable
           flutter-version: '3.50.3'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install Android build tools
         shell: bash
         run: |
