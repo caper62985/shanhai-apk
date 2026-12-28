@@ -124,22 +124,23 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
                             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
                 } ?: throw IllegalStateException("No underlying Wi-Fi/mobile network is available")
-                connection = network.openConnection(URL(url)) as HttpURLConnection
-                connection.requestMethod = method
-                connection.connectTimeout = 15000
-                connection.readTimeout = 20000
-                connection.instanceFollowRedirects = true
-                headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
+                val activeConnection = network.openConnection(URL(url)) as HttpURLConnection
+                connection = activeConnection
+                activeConnection.requestMethod = method
+                activeConnection.connectTimeout = 15000
+                activeConnection.readTimeout = 20000
+                activeConnection.instanceFollowRedirects = true
+                headers.forEach { (key, value) -> activeConnection.setRequestProperty(key, value) }
                 if (body != null) {
-                    connection.doOutput = true
-                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    activeConnection.doOutput = true
+                    activeConnection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    activeConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 }
-                val status = connection.responseCode
-                if (connection.url.protocol != "https") {
+                val status = activeConnection.responseCode
+                if (activeConnection.url.protocol != "https") {
                     throw IllegalStateException("HTTPS request redirected to an insecure URL")
                 }
-                val stream = if (status >= 400) connection.errorStream else connection.inputStream
+                val stream = if (status >= 400) activeConnection.errorStream else activeConnection.inputStream
                 val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
                 result.success(mapOf("statusCode" to status, "body" to responseText))
             } catch (error: Exception) {
