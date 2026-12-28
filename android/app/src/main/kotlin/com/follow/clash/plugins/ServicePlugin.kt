@@ -108,8 +108,12 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val method = call.argument<String>("method")?.uppercase() ?: "GET"
         val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
         val body = call.argument<String>("body")
-        if (!url.startsWith("https://") || method !in setOf("GET", "POST")) {
-            result.error("INVALID_DIRECT_HTTP", "Only HTTPS GET/POST requests are supported", null)
+        val allowInsecure = call.argument<Boolean>("allowInsecure") ?: false
+        val parsedUrl = runCatching { URL(url) }.getOrNull()
+        val secureUrl = parsedUrl?.protocol == "https"
+        val allowedHttpUrl = allowInsecure && parsedUrl?.protocol == "http"
+        if (parsedUrl == null || (!secureUrl && !allowedHttpUrl) || method !in setOf("GET", "POST")) {
+            result.error("INVALID_DIRECT_HTTP", "Direct requests require HTTP(S) GET/POST", null)
             return
         }
         scope.launch(Dispatchers.IO) {
@@ -137,8 +141,9 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     activeConnection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 }
                 val status = activeConnection.responseCode
-                if (activeConnection.url.protocol != "https") {
-                    throw IllegalStateException("HTTPS request redirected to an insecure URL")
+                val finalProtocol = activeConnection.url.protocol
+                if (finalProtocol != "https" && !(allowInsecure && finalProtocol == "http")) {
+                    throw IllegalStateException("Direct request redirected to a disallowed URL")
                 }
                 val stream = if (status >= 400) activeConnection.errorStream else activeConnection.inputStream
                 val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
