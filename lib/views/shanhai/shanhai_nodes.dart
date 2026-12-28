@@ -19,6 +19,13 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   Future<void> Function(bool force, bool quiet)? _autoTick;
   Future<void> Function()? _healthTick;
 
+  @override
+  void dispose() {
+    _autoTimer?.cancel();
+    _healthTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _refreshSubscription() async {
     if (_refreshingSubscription) return;
     final profile = ref.read(currentProfileProvider);
@@ -345,10 +352,10 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
           );
         }
       }
-      if (!quiet) _showNotice(context, '已切换最快节点：\${best.name}（\${bestDelay} ms）');
+      if (!quiet) _showNotice(context, '已切换最快节点：${best.name}（${bestDelay} ms）');
       return true;
     } catch (error) {
-      if (!quiet) _showNotice(context, '测速或切换失败：\${error.toString()}');
+      if (!quiet) _showNotice(context, '测速或切换失败：${error.toString()}');
       return false;
     } finally {
       if (mounted) setState(() => _testingSpeed = false);
@@ -741,7 +748,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
               children: [
                 for (final choice in choices)
                   Chip(
-                    label: '\${choice.$1} \${choice.$2}',
+                    label: '${choice.$1} ${choice.$2}',
                     selected: selected == choice.$2,
                     onPressed: () {
                       setState(() => _autoRegion = choice.$2);
