@@ -135,11 +135,13 @@ class Service {
     String method = 'GET',
     Map<String, String> headers = const {},
     String? body,
+    bool allowInsecure = false,
   }) => methodChannel.invokeMapMethod<String, dynamic>('directHttp', {
     'url': url,
     'method': method,
     'headers': headers,
     if (body != null) 'body': body,
+    'allowInsecure': allowInsecure,
   });
 
   (int, Future<bool>) restart(int expected, ServiceRunId run) {
