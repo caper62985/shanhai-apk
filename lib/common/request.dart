@@ -130,10 +130,20 @@ class Request {
           message: '直连订阅响应超过大小限制',
         );
       }
+      final rawHeaders = direct['headers'];
+      final responseHeaders = <String, List<String>>{};
+      if (rawHeaders is Map) {
+        for (final entry in rawHeaders.entries) {
+          if (entry.key != null && entry.value != null) {
+            responseHeaders[entry.key.toString()] = [entry.value.toString()];
+          }
+        }
+      }
       final response = Response<Uint8List>(
         requestOptions: RequestOptions(path: url),
         data: bytes,
         statusCode: status,
+        headers: Headers.fromMap(responseHeaders),
       );
       if (status < 200 || status >= 300) {
         throw DioException(
