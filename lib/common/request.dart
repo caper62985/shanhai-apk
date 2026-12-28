@@ -122,9 +122,16 @@ class Request {
       }
       final status = (direct['statusCode'] as num?)?.toInt() ?? 0;
       final body = direct['body']?.toString() ?? '';
+      final bytes = Uint8List.fromList(utf8.encode(body));
+      if (bytes.length > maxSubscriptionDownloadBytes) {
+        throw DioException(
+          requestOptions: RequestOptions(path: url),
+          message: '直连订阅响应超过大小限制',
+        );
+      }
       final response = Response<Uint8List>(
         requestOptions: RequestOptions(path: url),
-        data: Uint8List.fromList(utf8.encode(body)),
+        data: bytes,
         statusCode: status,
       );
       if (status < 200 || status >= 300) {
