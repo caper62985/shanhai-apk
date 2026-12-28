@@ -103,7 +103,9 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
           .firstOrNull;
       nestedGroup = autoGroupProxy == null
           ? null
-          : candidates.groups.getGroup(autoGroupProxy.name);
+          : candidates.groups
+                .where((group) => group.name == autoGroupProxy.name)
+                .firstOrNull;
       targets = (nestedGroup?.all ?? candidates.selectableAllNodes)
           .where((proxy) =>
               _isSpeedTestable(proxy) && _countryOf(proxy) == country)
