@@ -1,0 +1,137 @@
+name: Verify 0417 Tailscale Android rebuild
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    name: Build and inspect ARM64 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: aarch64-linux-android
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install 'ndk;27.3.13750724' 'cmake;3.31.1'
+      - name: Use runner NDK and prepare the temporary build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk_path="${ANDROID_HOME}/ndk/27.3.13750724"
+          test -d "$ndk_path"
+          grep -q '^ndkVersion = "28.2.13676358"$' android/gradle/libs.versions.toml
+          sed -i 's/^ndkVersion = "28.2.13676358"$/ndkVersion = "27.3.13750724"/' android/gradle/libs.versions.toml
+          echo "ANDROID_NDK=$ndk_path" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ndk_path" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk_path" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          Path('env.json').write_text(json.dumps({'APP_ENV': 'pre'}) + '\n')
+          print('Prepared the temporary APP_ENV build define.')
+          PY
+      - name: Fetch and verify CA bundle
+        working-directory: concord
+        shell: bash
+        env:
+          CA_BUNDLE: cacert-2026-09-25.pem
+          CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
+        run: |
+          set -euo pipefail
+          bundle=assets/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
+      - name: Verify the Android Rust dependency graph includes Tailscale
+        working-directory: concord
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo tree --locked -p concord-android --target aarch64-linux-android -e normal --prefix none > "$RUNNER_TEMP/android-cargo-tree.txt"
+          grep -q '^concord-mesh v' "$RUNNER_TEMP/android-cargo-tree.txt"
+          grep -q '^concord-tsnet v' "$RUNNER_TEMP/android-cargo-tree.txt"
+          echo 'Android Cargo graph includes concord-mesh and concord-tsnet.'
+      - name: Fetch Flutter dependencies
+        run: flutter pub get
+      - name: Run Tailscale regression tests
+        run: flutter test test/common/recipe_tailscale_test.dart test/tool/android_core_build_test.dart
+      - name: Build ARM64 release APK for inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter build apk --release --split-per-abi --target-platform android-arm64 \
+            --build-name 2026.12.25.1 --build-number 2026130417 \
+            --dart-define-from-file=env.json --dart-define=DEVELOPER=false
+      - name: Verify package metadata, ARM64 libraries, and TSNet
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          test -s "$apk"
+          python3 - "$apk" <<'PY'
+          import os
+          import subprocess
+          import sys
+          import zipfile
+
+          apk = sys.argv[1]
+          with zipfile.ZipFile(apk) as archive:
+              names = set(archive.namelist())
+              expected = {
+                  'lib/arm64-v8a/libconcord.so',
+                  'lib/arm64-v8a/libcore_jni.so',
+                  'lib/arm64-v8a/libconcord_tsnet.so',
+              }
+              missing = sorted(expected - names)
+              if missing:
+                  raise SystemExit(f'Missing required ARM64 native libraries: {missing}')
+              abis = {name.split('/')[1] for name in names if name.startswith('lib/') and name.endswith('.so')}
+              if abis != {'arm64-v8a'}:
+                  raise SystemExit(f'Unexpected native ABI set: {sorted(abis)}')
+
+          sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
+          if not sdk:
+              raise SystemExit('Android SDK path is missing')
+          candidates = []
+          for root, _, files in os.walk(os.path.join(sdk, 'build-tools')):
+              if 'aapt' in files:
+                  candidates.append(os.path.join(root, 'aapt'))
+          if not candidates:
+              raise SystemExit('Android build-tools aapt is missing')
+          aapt = sorted(candidates)[-1]
+          output = subprocess.check_output([aapt, 'dump', 'badging', apk], text=True)
+          package = next((line for line in output.splitlines() if line.startswith('package: ')), '')
+          expected_prefix = "package: name='ci.xyz.shanhai.app' versionCode='2026130417' versionName='2026.12.25.1'"
+          if not package.startswith(expected_prefix):
+              raise SystemExit(f'Unexpected package/version metadata: {package}')
+          print(f'Verified {expected_prefix}; ARM64 core, JNI, and TSNet libraries are present.')
+          PY
+          {
+            echo '# 0417 Tailscale Android rebuild: PASS'
+            echo
+            echo '- Build: ARM64 release APK compiled successfully.'
+            echo '- Package/version: `ci.xyz.shanhai.app`, `2026.12.25.1` (`2026130417`).'
+            echo '- Native libraries: Concord core, JNI bridge, and `libconcord_tsnet.so` verified.'
+            echo '- Distribution: no Release or Actions artifact was created.'
+          } >> "$GITHUB_STEP_SUMMARY"
