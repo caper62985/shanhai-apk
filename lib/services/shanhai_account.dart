@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,6 +75,14 @@ class ShanhaiAccount {
   );
 }
 
+Dio _createDirectPanelDio() {
+  final dio = Dio();
+  dio.httpClientAdapter = IOHttpClientAdapter(
+    createHttpClient: () => HttpClient()..findProxy = (_) => 'DIRECT',
+  );
+  return dio;
+}
+
 class ShanhaiPanelApi {
   ShanhaiPanelApi({Dio? dio, String baseUrl = shanhaiPanelApiBaseUrl})
     : _dio = dio,
@@ -80,6 +90,7 @@ class ShanhaiPanelApi {
 
   final Dio? _dio;
   final String _baseUrl;
+  static final Dio _fallbackDio = _createDirectPanelDio();
   static const MethodChannel _directChannel =
       MethodChannel('ci.xyz.shanhai.app/service');
 
@@ -90,7 +101,7 @@ class ShanhaiPanelApi {
     Map<String, String>? headers,
     bool authenticationRequired = false,
   }) async {
-    final dio = _dio;
+    final dio = _dio ?? (Platform.isAndroid ? null : _fallbackDio);
     if (dio != null) {
       final response = await dio.request<dynamic>(
         url,
