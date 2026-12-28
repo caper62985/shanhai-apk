@@ -128,7 +128,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 connection.requestMethod = method
                 connection.connectTimeout = 15000
                 connection.readTimeout = 20000
-                connection.instanceFollowRedirects = false
+                connection.instanceFollowRedirects = true
                 headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
                 if (body != null) {
                     connection.doOutput = true
@@ -136,6 +136,9 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 }
                 val status = connection.responseCode
+                if (connection.url.protocol != "https") {
+                    throw IllegalStateException("HTTPS request redirected to an insecure URL")
+                }
                 val stream = if (status >= 400) connection.errorStream else connection.inputStream
                 val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
                 result.success(mapOf("statusCode" to status, "body" to responseText))
