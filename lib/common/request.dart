@@ -116,6 +116,7 @@ class Request {
         target.uri.toString(),
         headers: headers,
         allowInsecure: target.uri.scheme == 'http',
+        followRedirects: true,
       );
       if (direct == null) {
         throw DioException(
