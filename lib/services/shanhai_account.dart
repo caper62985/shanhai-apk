@@ -92,7 +92,7 @@ class ShanhaiPanelApi {
   final String _baseUrl;
   static final Dio _fallbackDio = _createDirectPanelDio();
   static const MethodChannel _directChannel =
-      MethodChannel('ci.xyz.shanhai.app/service');
+      MethodChannel('com.follow.clash/service');
 
   Future<dynamic> _request(
     String method,
