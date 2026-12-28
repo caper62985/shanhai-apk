@@ -249,7 +249,7 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
           ),
           const SizedBox(height: 24),
           Text(
-            '开源声明：本应用基于 FlClash（Concord 内核）二次开发，遵循 GNU GPL-3.0 许可证，源代码与许可证随项目保留。',
+            '开源声明：本应用遵循 GNU GPL-3.0 许可证，相关源代码与许可证随项目提供。',
             style: AppTextStyle.subheadline.of(context),
           ),
         ],
