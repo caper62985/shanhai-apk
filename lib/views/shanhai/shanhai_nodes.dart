@@ -200,9 +200,17 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
           children: [
             if (onRetest != null)
               TextButton.icon(
-                onPressed: onRetest,
-                icon: const GlyphIcon(AppGlyphs.speed, size: 16),
-                label: Text('测速', style: _t(context, 12, _green, true)),
+                onPressed: testing ? null : onRetest,
+                icon: testing
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: ActivityIndicator(size: 16),
+                      )
+                    : const GlyphIcon(AppGlyphs.speed, size: 16),
+                label: Text(
+                  testing ? '测速中…' : '测速',
+                  style: _t(context, 12, _green, true),
+                ),
               ),
             TextButton.icon(
               onPressed: canRefresh && !_refreshingSubscription
@@ -730,6 +738,11 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
         )) {
           choices.add((region.$1, region.$2));
         }
+      }
+      if (candidates.selectableAllNodes.any(
+        (proxy) => _countryOf(proxy) == '韩国',
+      )) {
+        choices.add(('🇰🇷', '韩国'));
       }
       if (candidates.selectableAllNodes.any(
         (proxy) => _countryOf(proxy) == '日本家宽',
