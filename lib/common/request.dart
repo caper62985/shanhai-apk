@@ -104,7 +104,8 @@ class Request {
 
   Future<Response<Uint8List>> getFileResponseForUrl(String url) async {
     final target = downloadTarget(url);
-    if (Platform.isAndroid && target.uri.scheme == 'https') {
+    if (Platform.isAndroid &&
+        (target.uri.scheme == 'https' || target.uri.scheme == 'http')) {
       final headers = <String, String>{
         ...target.headers,
         if (_userAgent case final userAgent?) HttpHeaders.userAgentHeader: userAgent(),
@@ -114,6 +115,7 @@ class Request {
       final direct = await Service().directHttp(
         target.uri.toString(),
         headers: headers,
+        allowInsecure: target.uri.scheme == 'http',
       );
       if (direct == null) {
         throw DioException(
