@@ -142,7 +142,20 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 }
                 val stream = if (status >= 400) activeConnection.errorStream else activeConnection.inputStream
                 val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                result.success(mapOf("statusCode" to status, "body" to responseText))
+                val responseHeaders = mutableMapOf<String, String>()
+                activeConnection.getHeaderField("Content-Disposition")?.let {
+                    responseHeaders["content-disposition"] = it
+                }
+                activeConnection.getHeaderField("subscription-userinfo")?.let {
+                    responseHeaders["subscription-userinfo"] = it
+                }
+                result.success(
+                    mapOf(
+                        "statusCode" to status,
+                        "body" to responseText,
+                        "headers" to responseHeaders,
+                    ),
+                )
             } catch (error: Exception) {
                 result.error("DIRECT_HTTP_FAILED", error.message ?: "Direct network request failed", null)
             } finally {
