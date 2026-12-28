@@ -32,10 +32,11 @@ class Navigation implements NavigationPort {
         builder: (_) => const ShanhaiNodes(),
       ),
       NavigationItem(
-        glyph: AppGlyphs.profiles,
-        label: PageLabel.profiles,
-        builder: (_) => const ShanhaiMine(),
+        glyph: AppGlyphs.resources,
+        label: PageLabel.resources,
+        builder: (_) => const ShanhaiRules(),
       ),
+
       if (capturing)
         NavigationItem(
           glyph: AppGlyphs.requests,
@@ -70,9 +71,9 @@ class Navigation implements NavigationPort {
         modes: const [NavigationItemMode.desktop, NavigationItemMode.more],
       ),
       NavigationItem(
-        glyph: AppGlyphs.resources,
-        label: PageLabel.resources,
-        builder: (_) => const ShanhaiRules(),
+        glyph: AppGlyphs.profiles,
+        label: PageLabel.profiles,
+        builder: (_) => const ShanhaiMine(),
       ),
     ];
   }
