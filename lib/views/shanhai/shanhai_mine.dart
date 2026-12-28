@@ -352,7 +352,6 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
       _subscriptionSummary(currentId),
       for (final profile in profiles) _profileCard(profile, currentId),
       _pendingSwitchCard(currentId),
-      _importCard(),
       _accountCard(),
       _aboutCard(),
     ]);
