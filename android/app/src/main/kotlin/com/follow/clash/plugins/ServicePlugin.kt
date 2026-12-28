@@ -1,6 +1,11 @@
 package com.follow.clash.plugins
 
 import com.follow.clash.ServiceState
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.net.HttpURLConnection
+import java.net.URL
 import com.follow.clash.common.GlobalState
 import com.follow.clash.core.Core
 import com.follow.clash.core.NativeCore
@@ -19,6 +24,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
+    private lateinit var appContext: Context
     internal lateinit var serviceChannel: ServiceChannel
         private set
     private lateinit var scope: CoroutineScope
@@ -27,6 +33,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var dartSession = 0L
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        appContext = binding.applicationContext
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         // The main thread is also Flutter's UI thread, where "init" would load it.
         scope.launch {
@@ -49,6 +56,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "init" -> initialize(result)
             "session" -> attachSession(call, result)
             "probeEndpoint" -> probeEndpoint(call, result)
+            "directHttp" -> directHttp(call, result)
             else -> result.notImplemented()
         }
     }
@@ -91,6 +99,50 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 }
             } catch (_: Exception) {
                 result.error("ENTRY_RESOLVE_FAILED", "Unable to resolve node entry", null)
+            }
+        }
+    }
+
+    private fun directHttp(call: MethodCall, result: MethodChannel.Result) {
+        val url = call.argument<String>("url")?.trim().orEmpty()
+        val method = call.argument<String>("method")?.uppercase() ?: "GET"
+        val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
+        val body = call.argument<String>("body")
+        if (!url.startsWith("https://") || method !in setOf("GET", "POST")) {
+            result.error("INVALID_DIRECT_HTTP", "Only HTTPS GET/POST requests are supported", null)
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
+            try {
+                val manager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                val network = manager.allNetworks.firstOrNull { candidate ->
+                    val caps = manager.getNetworkCapabilities(candidate)
+                    caps != null &&
+                        !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                        (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+                } ?: throw IllegalStateException("No underlying Wi-Fi/mobile network is available")
+                connection = network.openConnection(URL(url)) as HttpURLConnection
+                connection.requestMethod = method
+                connection.connectTimeout = 15000
+                connection.readTimeout = 20000
+                connection.instanceFollowRedirects = false
+                headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
+                if (body != null) {
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                }
+                val status = connection.responseCode
+                val stream = if (status >= 400) connection.errorStream else connection.inputStream
+                val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                result.success(mapOf("statusCode" to status, "body" to responseText))
+            } catch (error: Exception) {
+                result.error("DIRECT_HTTP_FAILED", error.message ?: "Direct network request failed", null)
+            } finally {
+                connection?.disconnect()
             }
         }
     }
