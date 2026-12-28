@@ -352,5 +352,4 @@ void main() {
       expect(shows('Update failed'), isFalse);
     });
   });
-  });
 }
