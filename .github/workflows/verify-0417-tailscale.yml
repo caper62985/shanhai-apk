@@ -76,6 +76,10 @@ jobs:
           echo 'Android Cargo graph includes concord-mesh and concord-tsnet.'
       - name: Fetch Flutter dependencies
         run: flutter pub get
+      - name: Install Linux GTK headers for Flutter host tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev
       - name: Run Tailscale regression tests
         run: flutter test test/common/recipe_tailscale_test.dart test/tool/android_core_build_test.dart
       - name: Build ARM64 release APK for inspection
