@@ -109,6 +109,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
         val body = call.argument<String>("body")
         val allowInsecure = call.argument<Boolean>("allowInsecure") ?: false
+        val followRedirects = call.argument<Boolean>("followRedirects") ?: false
         val parsedUrl = runCatching { URL(url) }.getOrNull()
         val secureUrl = parsedUrl?.protocol == "https"
         val allowedHttpUrl = allowInsecure && parsedUrl?.protocol == "http"
@@ -133,7 +134,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 activeConnection.requestMethod = method
                 activeConnection.connectTimeout = 15000
                 activeConnection.readTimeout = 20000
-                activeConnection.instanceFollowRedirects = true
+                activeConnection.instanceFollowRedirects = followRedirects
                 headers.forEach { (key, value) -> activeConnection.setRequestProperty(key, value) }
                 if (body != null) {
                     activeConnection.doOutput = true
