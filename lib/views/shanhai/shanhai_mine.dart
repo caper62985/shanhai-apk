@@ -281,12 +281,17 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
     ),
   );
 
-  void _openMemberCenter() {
-    Navigator.of(context).push(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, __, ___) => ShanhaiMemberWebView(),
+  Future<void> _openMemberCenter() async {
+    final loggedIn = await Navigator.of(context).push<bool>(
+      PageRouteBuilder<bool>(
+        pageBuilder: (_, __, ___) => const ShanhaiMemberWebView(),
       ),
     );
+    if (!mounted || loggedIn != true) return;
+    // The bridge validates and imports once before closing the WebView.
+    // Refresh once on return so account/traffic/plan and subscription state
+    // are current on the My Subscription page.
+    await ref.read(shanhaiAccountProvider.notifier).refresh();
   }
 
   Widget _accountCard() {
