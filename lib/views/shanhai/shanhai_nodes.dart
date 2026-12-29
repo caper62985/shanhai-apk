@@ -135,7 +135,11 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     }
     setState(() => _testingSpeed = true);
     try {
-      await ref.read(proxiesActionProvider.notifier).delayTest(nodes, testUrl);
+      await ref.read(proxiesActionProvider.notifier).delayTest(
+        nodes,
+        testUrl,
+        directOnly: true,
+      );
       if (mounted) _showNotice(context, '测速完成，节点可用性和入口 TCP 延迟已更新');
     } catch (error) {
       if (mounted) _showNotice(context, '测速失败：${error.toString()}');
@@ -268,7 +272,11 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     if (_testingSpeed) return false;
     setState(() => _testingSpeed = true);
     try {
-      await action.delayTest(testable, nestedGroup?.testUrl ?? group.testUrl);
+      await action.delayTest(
+        testable,
+        nestedGroup?.testUrl ?? group.testUrl,
+        directOnly: true,
+      );
       if (!mounted) return false;
       ShanhaiProbeResult? probeOf(Proxy proxy) {
         final realName = ref
@@ -522,7 +530,11 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
         unawaited(
           ref
               .read(proxiesActionProvider.notifier)
-              .delayTest(speedTestNodes, candidates.group.testUrl),
+              .delayTest(
+                speedTestNodes,
+                candidates.group.testUrl,
+                directOnly: true,
+              ),
         );
       });
     }
@@ -917,7 +929,8 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
         )
         .toList();
     final group = _mainGroup(groups, preferredName: profile?.currentGroupName);
-    final isPaid = _isPaid(profile);
+    final account = ref.watch(shanhaiAccountProvider).account;
+    final isPaid = _isPaid(profile, account);
     if (group == null) {
       return _emptyNodePage(context, profile, otherSubscriptions);
     }
