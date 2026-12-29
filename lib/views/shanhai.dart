@@ -2,6 +2,7 @@ import 'package:fl_clash/services/shanhai_account.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fl_clash/ui/icons/app_glyphs.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
