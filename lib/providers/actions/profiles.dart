@@ -533,7 +533,13 @@ class ProfilesAction extends _$ProfilesAction {
         )
         .firstOrNull;
     if (existing != null) {
-      await updateProfile(existing);
+      final relabeled = label == null || label.trim().isEmpty
+          ? existing
+          : existing.copyWith(label: label.trim());
+      if (relabeled != existing) {
+        ref.read(profilesProvider.notifier).put(relabeled);
+      }
+      await updateProfile(relabeled);
       return;
     }
     final profile = link.isShareLink
