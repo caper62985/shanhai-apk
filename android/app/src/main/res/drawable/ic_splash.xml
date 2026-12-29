@@ -1,6 +1,6 @@
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/shanhai_logo"
-    android:insetLeft="20.0147%"
-    android:insetTop="19.5982%"
-    android:insetRight="20.0147%"
-    android:insetBottom="20.4312%" />
+    android:drawable="@drawable/yunji_brand_mark"
+    android:insetLeft="20%"
+    android:insetTop="20%"
+    android:insetRight="20%"
+    android:insetBottom="20%" />
