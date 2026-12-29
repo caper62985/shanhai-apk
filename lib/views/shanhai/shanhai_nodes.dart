@@ -15,14 +15,11 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   bool _testingSpeed = false;
   bool _autoEnabled = false;
   Timer? _autoTimer;
-  Timer? _healthTimer;
   Future<void> Function(bool force, bool quiet)? _autoTick;
-  Future<void> Function()? _healthTick;
 
   @override
   void dispose() {
     _autoTimer?.cancel();
-    _healthTimer?.cancel();
     super.dispose();
   }
 
@@ -52,16 +49,12 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   void _setAutoEnabled(bool enabled, {required bool paidMode}) {
     if (_autoEnabled != enabled) setState(() => _autoEnabled = enabled);
     _autoTimer?.cancel();
-    _healthTimer?.cancel();
     _autoTimer = null;
-    _healthTimer = null;
     if (enabled) {
       _autoTimer = Timer.periodic(const Duration(minutes: 10), (_) {
         _autoTick?.call(false, true);
       });
       if (paidMode) {
-        _healthTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-          _healthTick?.call();
         });
       }
     }
@@ -133,43 +126,6 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     );
   }
 
-  Future<void> _checkCurrentNodeHealth(
-    _ShanhaiNodeCandidates candidates,
-    bool isPaid,
-  ) async {
-    if (!isPaid || !_autoEnabled || _testingSpeed) return;
-    final currentName = candidates.currentLeaf;
-    if (currentName.isEmpty) {
-      await _autoTick?.call(true, true);
-      return;
-    }
-    final current = candidates.selectableAllNodes
-        .where((proxy) => proxy.name == currentName)
-        .firstOrNull;
-    if (current == null) {
-      await _autoTick?.call(true, true);
-      return;
-    }
-    setState(() => _testingSpeed = true);
-    try {
-      await ref.read(proxiesActionProvider.notifier).delayTest(
-            [current],
-            candidates.group.testUrl,
-          );
-    } catch (_) {
-      // A failed probe is handled by the forced fallback below.
-    } finally {
-      if (mounted) setState(() => _testingSpeed = false);
-    }
-    if (!mounted) return;
-    final realName =
-        ref.read(realSelectedProxyStateProvider(current.name)).proxyName;
-    final probe = ref.read(shanhaiProbeProvider)[realName];
-    if (probe?.available != true || (probe?.entryDelayMs ?? 0) <= 0) {
-      await _autoTick?.call(true, true);
-    }
-  }
-
   Future<void> _runSpeedTest(List<Proxy> nodes, String testUrl) async {
     if (_testingSpeed) return;
     if (ref.read(coreStatusProvider) != CoreStatus.connected) {
@@ -194,7 +150,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   Widget _toolbar(Profile? profile, {VoidCallback? onRetest, bool testing = false}) {
     final canRefresh = profile?.url.trim().isNotEmpty ?? false;
     return SizedBox(
-      width: 276,
+      width: 300,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -205,26 +161,26 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                 Expanded(
                   child: FilledButton.icon(
                     style: ButtonStyle(
-                      minimumSize: Size(0, 44),
-                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: Size(0, 52),
+                      padding: EdgeInsets.symmetric(horizontal: 12),
                     ),
                     onPressed: testing ? null : onRetest,
                     icon: testing
                         ? const SizedBox.square(
-                            dimension: 16,
-                            child: ActivityIndicator(size: 16),
+                            dimension: 20,
+                            child: ActivityIndicator(size: 20),
                           )
-                        : const GlyphIcon(AppGlyphs.speed, size: 18),
+                        : const GlyphIcon(AppGlyphs.speed, size: 20),
                     label: Text(testing ? '测速中…' : '测速',
-                        style: _t(context, 14, _green, true)),
+                        style: _t(context, 15, _green, true)),
                   ),
                 ),
               if (onRetest != null) const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.icon(
                   style: ButtonStyle(
-                      minimumSize: Size(0, 44),
-                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: Size(0, 52),
+                      padding: EdgeInsets.symmetric(horizontal: 12),
                     ),
                   onPressed: canRefresh && !_refreshingSubscription
                       ? () => unawaited(_refreshSubscription())
@@ -234,7 +190,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                           dimension: 16,
                           child: ActivityIndicator(size: 16),
                         )
-                      : const GlyphIcon(AppGlyphs.refresh, size: 18),
+                      : const GlyphIcon(AppGlyphs.refresh, size: 20),
                   label: Text('刷新订阅',
                       style: _t(context, 14, _green, true)),
                 ),
@@ -249,8 +205,8 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
               textAlign: TextAlign.right,
               maxLines: 1,
               softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: _t(context, 10, _sub),
+              overflow: TextOverflow.visible,
+              style: _t(context, 10.5, _sub),
             ),
           ),
         ],
@@ -969,14 +925,13 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
           force: force,
           quiet: quiet,
         );
-    _healthTick = () => _checkCurrentNodeHealth(candidates, isPaid);
     if (candidates.currentLeaf.isNotEmpty) {
       final currentRealName =
           ref.watch(realSelectedProxyStateProvider(candidates.currentLeaf)).proxyName;
       ref.listen<ShanhaiProbeResult?>(
         shanhaiProbeProvider.select((state) => state[currentRealName]),
         (previous, next) {
-          if (isPaid && _autoEnabled && next?.available == false) {
+          if (isPaid && _autoEnabled && previous?.available != false && next?.available == false) {
             _autoTick?.call(true, true);
           }
         },
