@@ -1,5 +1,7 @@
 part of 'shanhai.dart';
 
+final _shanhaiHomeRegionProvider = StateProvider<String?>((ref) => null);
+
 class ShanhaiHome extends ConsumerWidget {
   const ShanhaiHome({super.key});
 
@@ -44,6 +46,8 @@ class ShanhaiHome extends ConsumerWidget {
         ? null
         : ref.watch(shanhaiProbeProvider.select((state) => state[actualNode]));
     final info = profile?.subscriptionInfo;
+    final account = ref.watch(shanhaiAccountProvider).account;
+    final isPaid = _isPaid(profile, account);
     final connectionLabel = !isRunning
         ? '未连接'
         : !coreConnected
@@ -97,6 +101,8 @@ class ShanhaiHome extends ConsumerWidget {
         delayLabel: _probeLabel(probe),
         delayColor: _probeColor(probe),
         mode: mode,
+        isPaid: isPaid,
+        selectedRegion: ref.watch(_shanhaiHomeRegionProvider),
       ),
       if (info != null && info.total > 0) _traffic(context, info),
     ]);
@@ -224,6 +230,8 @@ class ShanhaiHome extends ConsumerWidget {
     required String delayLabel,
     required Color delayColor,
     required Mode mode,
+    required bool isPaid,
+    required String? selectedRegion,
   }) => Padding(
     padding: const EdgeInsets.only(top: 18),
     child: _box(
@@ -249,6 +257,28 @@ class ShanhaiHome extends ConsumerWidget {
               Text(delayLabel, style: _t(context, 15, delayColor, true)),
             ],
           ),
+          if (isPaid) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text('优选国家', style: _t(context, 13, _sub)),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final region in _regions)
+                  ChoiceChip(
+                    label: Text('${region.$1} ${region.$2}'),
+                    selected: selectedRegion == region.$2,
+                    onSelected: (_) => ref
+                        .read(_shanhaiHomeRegionProvider.notifier)
+                        .state = region.$2,
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           Container(
             decoration: BoxDecoration(color: _bg),
