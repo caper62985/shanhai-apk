@@ -1,23 +1,16 @@
 part of 'shanhai.dart';
 
 bool _isPaid(Profile? p, [ShanhaiAccount? account]) {
-  if (account?.isFreePlan != null) return account!.isFreePlan == false;
-  final planName = account?.planName ?? '';
-  if (RegExp(r'免费|free', caseSensitive: false).hasMatch(planName)) {
-    return false;
-  }
-  if (RegExp(r'标准|付费|premium|standard|paid', caseSensitive: false)
-      .hasMatch(planName)) {
-    return true;
-  }
+  if (account != null) return account.isPaidPlan;
   final label = p?.realLabel.trim() ?? '';
-  if (label.isEmpty) return false;
-  // Free subscriptions may also carry the SHANHAI brand in their label.
-  // Explicit free markers must take precedence over the brand name.
-  if (RegExp(r'免费|free', caseSensitive: false).hasMatch(label)) {
+  // Never infer a paid tier from the SHANHAI brand name alone.
+  if (RegExp(r'免费|free|trial|试用', caseSensitive: false).hasMatch(label)) {
     return false;
   }
-  return label.contains('山海');
+  return RegExp(
+    r'轻量|标准|大流量|premium|standard|paid|lite|light|large',
+    caseSensitive: false,
+  ).hasMatch(label);
 }
 
 class ShanhaiMine extends ConsumerStatefulWidget {
@@ -152,7 +145,7 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
             children: [
               Expanded(
                 child: Text(
-                  '当前套餐 · ${_isPaid(currentProfile, account) ? '标准版' : '免费版'}',
+                  '当前套餐 · ${account?.subscriptionLabel ?? (_isPaid(currentProfile, account) ? '付费版' : '免费版')}',
                   style: _t(context, 16, _ink, true),
                 ),
               ),
