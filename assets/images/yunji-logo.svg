@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#244c39"/><stop offset="1" stop-color="#0c2119"/></linearGradient>
+ <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b4dfb2"/><stop offset=".45" stop-color="#4b9b6c"/><stop offset="1" stop-color="#1b553b"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4dfaa"/><stop offset="1" stop-color="#b18a4c"/></linearGradient>
+</defs>
+<rect x="3" y="3" width="122" height="122" rx="28" fill="url(#bg)" stroke="#b99b67" stroke-opacity=".7" stroke-width="2"/>
+<circle cx="64" cy="64" r="39" fill="none" stroke="#8ab99a" stroke-opacity=".75" stroke-width="2"/>
+<path d="M18 73C31 20 92 9 111 48C126 79 78 112 27 103" fill="none" stroke="url(#gold)" stroke-width="3.5" stroke-linecap="round"/>
+<path d="M24 34C42 32 52 45 64 66C76 45 86 32 104 34L89 66C80 86 72 101 64 108C56 101 48 86 39 66Z" fill="url(#leaf)" stroke="#d5e9d2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64 66V101" stroke="#e3f0dc" stroke-opacity=".5" stroke-width="1.5"/>
+<circle cx="64" cy="64" r="4" fill="#f1d69d"/>
+</svg>
