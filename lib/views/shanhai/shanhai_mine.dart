@@ -1,6 +1,15 @@
 part of 'shanhai.dart';
 
-bool _isPaid(Profile? p) => p?.realLabel.contains('山海') ?? false;
+bool _isPaid(Profile? p) {
+  final label = p?.realLabel.trim() ?? '';
+  if (label.isEmpty) return false;
+  // Free subscriptions may also carry the SHANHAI brand in their label.
+  // Explicit free markers must take precedence over the brand name.
+  if (RegExp(r'免费|free', caseSensitive: false).hasMatch(label)) {
+    return false;
+  }
+  return label.contains('山海');
+}
 
 class ShanhaiMine extends ConsumerStatefulWidget {
   const ShanhaiMine({super.key});
