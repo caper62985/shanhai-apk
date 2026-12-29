@@ -8,7 +8,6 @@ class ShanhaiNodes extends ConsumerStatefulWidget {
 }
 
 class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
-  String? _autoRegion;
   String? _autoPickedRegion;
   bool _autoTestedOnOpen = false;
   bool _refreshingSubscription = false;
@@ -78,7 +77,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   }) async {
     if (!_autoEnabled && !force) return;
     final country = isPaid
-        ? (_autoRegion ?? selection.selectedRegion?.$2)
+        ? (ref.read(_shanhaiHomeRegionProvider) ?? selection.selectedRegion?.$2)
         : null;
     if (isPaid && country == null) {
       if (!quiet) _showNotice(context, '请先选择优选地区');
@@ -452,7 +451,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     final availableRegions = candidates.availableRegions;
     final selectedRegion =
         availableRegions
-            .where((region) => region.$2 == _autoRegion)
+            .where((region) => region.$2 == ref.watch(_shanhaiHomeRegionProvider))
             .firstOrNull ??
         availableRegions
             .where(
@@ -724,7 +723,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
       if (isPaid)
         for (final region in _regions) (region.$1, region.$2),
     ];
-    final selected = _autoRegion ?? selection.selectedRegion?.$2;
+    final selected = ref.watch(_shanhaiHomeRegionProvider) ?? selection.selectedRegion?.$2;
     return _box(
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -741,7 +740,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                     label: '${choice.$1} ${choice.$2}',
                     selected: selected == choice.$2,
                     onPressed: () {
-                      setState(() => _autoRegion = choice.$2);
+                      ref.read(_shanhaiHomeRegionProvider.notifier).state = choice.$2;
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         if (mounted) _autoTick?.call(true, false);
                       });
