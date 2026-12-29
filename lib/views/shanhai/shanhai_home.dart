@@ -292,9 +292,7 @@ class ShanhaiHome extends ConsumerWidget {
       ),
       child: TextButton(
         style: ButtonStyle(
-          padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
-            const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           foregroundColor: WidgetStatePropertyAll<Color?>(
             mode == value ? _error : _sub,
           ),
