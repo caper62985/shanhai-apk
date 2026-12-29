@@ -506,13 +506,15 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
         );
     final autoHint = !coreReady
         ? '请先启动核心，再测速或切换节点'
+        : !isPaid
+        ? '免费版不分国家，在全部可选节点中测速并切换最快节点'
         : auto != null
-        ? '直连节点 TCP 测速；每10分钟复测，快100ms以上才切换'
+        ? '仅测试所选国家；每10分钟复测，快100ms以上才切换，失效立即切换'
         : regionNodes.isNotEmpty
-        ? '直连节点 TCP 测速；在全部可用节点中选择最快节点'
+        ? '直连入口 TCP 测速；在所选国家内选择最快节点'
         : hasLockedHomeNodes
         ? '该地区匹配的是付费住宅节点，当前套餐不可选择'
-        : '当前配置没有该地区可测速节点，请检查订阅节点';
+        : '当前配置没有该国家可测速节点，请检查订阅节点';
     final speedTestNodes = candidates.selectableAllNodes
         .where(_isSpeedTestable)
         .toList();
