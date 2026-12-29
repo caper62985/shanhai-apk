@@ -54,7 +54,7 @@ Widget _page(
               ClipPath(
                 clipper: ShapeBorderClipper(shape: AppShape.sm),
                 child: Image.asset(
-                  'assets/images/shanhai-brand-logo.jpg',
+                  'assets/images/yunji-logo.svg',
                   width: 42,
                   height: 42,
                   fit: BoxFit.cover,
@@ -65,8 +65,8 @@ Widget _page(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('山海', style: _t(context, 21, _ink, true)),
-                    Text('世界在指尖', style: _t(context, 12, _sub)),
+                    Text('云际', style: _t(context, 21, _ink, true)),
+                    Text('全天候连接，始终多一点', style: _t(context, 12, _sub)),
                   ],
                 ),
               ),
