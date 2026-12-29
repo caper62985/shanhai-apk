@@ -182,9 +182,6 @@ class _AboutHero extends StatelessWidget {
     required this.onEnterDeveloperMode,
   });
 
-  static const _logoSize = 96.0;
-  static const _logoInset = 14.0;
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
@@ -195,23 +192,11 @@ class _AboutHero extends StatelessWidget {
         children: [
           _DeveloperModeDetector(
             onEnterDeveloperMode: onEnterDeveloperMode,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: context.raisedSurfaceLevel.colorOf(colorScheme),
-                shape: AppShape.all(AppCorner.fit(_logoSize)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(_logoInset),
-                child: Image.asset(
-                  'assets/images/shanhai-brand-logo.jpg',
-                  width: _logoSize - _logoInset * 2,
-                  height: _logoSize - _logoInset * 2,
-                ),
-              ),
+            child: Text(
+              '山海',
+              style: AppTextStyle.title2.of(context, emphasized: true),
             ),
           ),
-          const SizedBox(height: 20),
-          Text('山海', style: AppTextStyle.title2.of(context, emphasized: true)),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
