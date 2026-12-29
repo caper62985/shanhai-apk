@@ -205,8 +205,8 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                 Expanded(
                   child: FilledButton.icon(
                     style: ButtonStyle(
-                      minimumSize: MaterialStatePropertyAll(Size(0, 44)),
-                      padding: MaterialStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+                      minimumSize: WidgetStatePropertyAll(Size(0, 44)),
+                      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
                     ),
                     onPressed: testing ? null : onRetest,
                     icon: testing
@@ -223,8 +223,8 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
               Expanded(
                 child: FilledButton.icon(
                   style: ButtonStyle(
-                      minimumSize: MaterialStatePropertyAll(Size(0, 44)),
-                      padding: MaterialStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+                      minimumSize: WidgetStatePropertyAll(Size(0, 44)),
+                      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
                     ),
                   onPressed: canRefresh && !_refreshingSubscription
                       ? () => unawaited(_refreshSubscription())
