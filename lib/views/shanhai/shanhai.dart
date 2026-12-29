@@ -12,6 +12,7 @@ import 'package:fl_clash/views/about.dart';
 import 'package:fl_clash/views/shanhai.dart' as account_view;
 import 'package:fl_clash/views/shanhai_member_webview.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
