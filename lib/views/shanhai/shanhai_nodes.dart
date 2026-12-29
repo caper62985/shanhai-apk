@@ -147,7 +147,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   Widget _toolbar(Profile? profile, {VoidCallback? onRetest, bool testing = false}) {
     final canRefresh = profile?.url.trim().isNotEmpty ?? false;
     return SizedBox(
-      width: 300,
+      width: 170,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -158,7 +158,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                 Expanded(
                   child: FilledButton.icon(
                     style: ButtonStyle(
-                      minimumSize: Size(0, 52),
+                      minimumSize: Size(0, 60),
                       padding: EdgeInsets.symmetric(horizontal: 12),
                     ),
                     onPressed: testing ? null : onRetest,
@@ -176,7 +176,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
               Expanded(
                 child: FilledButton.icon(
                   style: ButtonStyle(
-                      minimumSize: Size(0, 52),
+                      minimumSize: Size(0, 60),
                       padding: EdgeInsets.symmetric(horizontal: 12),
                     ),
                   onPressed: canRefresh && !_refreshingSubscription
@@ -196,13 +196,10 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
           ),
           const SizedBox(height: 3),
           SizedBox(
-            width: 300,
+            width: 170,
             child: Text(
-              '每日更新最快节点；测速失败或超时可刷新订阅',
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.visible,
+              '每日更新最快节点；\n测速失败或超时可刷新订阅',
+              textAlign: TextAlign.left,
               style: _t(context, 10.5, _sub),
             ),
           ),
@@ -755,6 +752,8 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
             ),
             const SizedBox(height: 10),
           ],
+          Text(selection.autoHint, style: _t(context, 12, _sub)),
+          const SizedBox(height: 8),
           _buildAutoControl(candidates, selection, isPaid),
         ],
       ),

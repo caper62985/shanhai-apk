@@ -546,7 +546,10 @@ class ProxiesAction extends _$ProxiesAction {
             .read(shanhaiProbeProvider.notifier)
             .setResult(
               target.proxyName,
-              entryDelayMs: entryLatency,
+              // Use the independent TCP probe when available. If Android VPN
+              // routing blocks that direct socket probe, retain the successful
+              // core proxy-delay result so a working node is not marked failed.
+              entryDelayMs: entryLatency ?? (result.value > 0 ? result.value : null),
               available: result.value > 0,
             );
         ref.read(delayDataSourceProvider.notifier).setDelay(delayOf(result));

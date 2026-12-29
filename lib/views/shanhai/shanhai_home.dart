@@ -280,11 +280,26 @@ class ShanhaiHome extends ConsumerWidget {
     Mode value,
     String label,
   ) => Expanded(
-    child: TextButton(
-      onPressed: () => ref.read(setupActionProvider.notifier).changeMode(value),
-      child: Text(
-        label,
-        style: _t(context, 16, mode == value ? _bg : _sub, true),
+    child: Container(
+      height: 44,
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: mode == value ? _error : const Color(0xFF3A3D39),
+          width: mode == value ? 1.8 : 1,
+        ),
+        borderRadius: BorderRadius.circular(12),
+        color: mode == value ? _card : const Color(0x00000000),
+      ),
+      child: TextButton(
+        style: ButtonStyle(
+          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          foregroundColor: mode == value ? _error : _sub,
+        ),
+        onPressed: () => ref.read(setupActionProvider.notifier).changeMode(value),
+        child: Text(
+          label,
+          style: _t(context, 16, mode == value ? _error : _sub, true),
+        ),
       ),
     ),
   );
