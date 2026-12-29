@@ -311,7 +311,7 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
                       accountState.account?.email ??
                           (accountState.hasStoredAuth
                               ? '已登录，查看套餐并同步订阅'
-                              : '登录山海账号，查看套餐并同步订阅'),
+                              : '登录云际账号，查看套餐并同步订阅'),
                       style: _t(context, 12, _sub),
                     ),
                   ],
