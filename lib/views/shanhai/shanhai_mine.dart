@@ -281,6 +281,14 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
     ),
   );
 
+  void _openMemberCenter() {
+    Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        pageBuilder: (_, __, ___) => const ShanhaiMemberWebView(),
+      ),
+    );
+  }
+
   Widget _accountCard() {
     final accountState = ref.watch(shanhaiAccountProvider);
     return _box(
@@ -312,6 +320,19 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
               const GlyphIcon(AppGlyphs.chevronForward, color: _sub),
             ],
           ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: ButtonStyle(
+                minimumSize: const Size.fromHeight(56),
+                textStyle: _t(context, 17, _ink, true),
+              ),
+              onPressed: _openMemberCenter,
+              icon: const GlyphIcon(AppGlyphs.star, fill: 1, size: 22),
+              label: const Text('打开会员中心'),
+            ),
+          ),
           if (accountState.hasStoredAuth)
             Align(
               alignment: Alignment.centerRight,
@@ -325,11 +346,7 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
             ),
         ],
       ),
-      onTap: () => Navigator.of(context).push(
-        PageRouteBuilder<void>(
-          pageBuilder: (_, __, ___) => const account_view.ShanhaiView(),
-        ),
-      ),
+      onTap: _openMemberCenter,
     );
   }
 
