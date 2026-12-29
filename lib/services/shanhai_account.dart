@@ -470,6 +470,9 @@ class ShanhaiAccountRepository {
 
   Future<void> logout() => _storage.delete();
 
+  Future<void> saveWebAuthData(String authData) =>
+      _storage.write(authData);
+
   Future<ShanhaiAccount> fetchAccount(
     String authData, {
     String emailFallback = '',
@@ -588,6 +591,70 @@ class ShanhaiAccountNotifier extends Notifier<ShanhaiAccountState> {
     state = const ShanhaiAccountState();
   }
 
+  Future<void> acceptWebAuthData(String authData) async {
+    final value = authData.trim();
+    if (value.isEmpty || value.length > 8192) {
+      state = const ShanhaiAccountState(error: '网页登录凭据无效，请重新登录。');
+      return;
+    }
+    state = const ShanhaiAccountState(loading: true);
+    try {
+      // Validate the credential with both native panel endpoints before storing it.
+      final account = await _repository.fetchAccount(value);
+      await _repository.saveWebAuthData(value);
+      await _syncSubscription(value, account);
+    } on ShanhaiAccountException catch (error) {
+      state = ShanhaiAccountState(error: error.message);
+    } catch (_) {
+      state = const ShanhaiAccountState(error: '网页登录凭据验证失败，请重新登录。');
+    }
+  }
+
+  Future<void> _syncSubscription(
+    String authData,
+    ShanhaiAccount account,
+  ) async {
+    state = ShanhaiAccountState(
+      hasStoredAuth: true,
+      account: account,
+      loading: account.subscribeUrl != null,
+    );
+    final link = account.subscribeUrl;
+    if (link == null) {
+      state = ShanhaiAccountState(
+        hasStoredAuth: true,
+        account: account,
+        subscriptionImportStatus: '账户已读取；当前响应没有订阅链接。',
+      );
+      return;
+    }
+    if (!_isSecureSubscriptionUrl(link)) {
+      state = ShanhaiAccountState(
+        hasStoredAuth: true,
+        account: account,
+        subscriptionImportStatus: '订阅链接不是有效的 HTTPS 地址，未导入。',
+      );
+      return;
+    }
+    try {
+      await ref.read(profilesActionProvider.notifier).importProfileFromLinkSilently(
+        link,
+        label: account.subscriptionLabel,
+      );
+      state = ShanhaiAccountState(
+        hasStoredAuth: true,
+        account: account,
+        subscriptionImportStatus: '订阅已同步。',
+      );
+    } catch (_) {
+      state = ShanhaiAccountState(
+        hasStoredAuth: true,
+        account: account,
+        subscriptionImportStatus: '订阅自动导入失败，请稍后刷新重试。',
+      );
+    }
+  }
+
   Future<void> _load(String authData, {String emailFallback = ''}) async {
     try {
       final account = await _repository.fetchAccount(
@@ -601,35 +668,7 @@ class ShanhaiAccountNotifier extends Notifier<ShanhaiAccountState> {
             ? '账户已读取；当前响应没有订阅链接。'
             : null,
       );
-      if (account.subscribeUrl case final link?) {
-        if (!_isSecureSubscriptionUrl(link)) {
-          state = ShanhaiAccountState(
-            hasStoredAuth: true,
-            account: account,
-            subscriptionImportStatus: '订阅链接不是有效的 HTTPS 地址，未导入。',
-          );
-          return;
-        }
-        try {
-          await ref
-              .read(profilesActionProvider.notifier)
-              .importProfileFromLinkSilently(
-                link,
-                label: account.subscriptionLabel,
-              );
-          state = ShanhaiAccountState(
-            hasStoredAuth: true,
-            account: account,
-            subscriptionImportStatus: '订阅已同步。',
-          );
-        } catch (_) {
-          state = ShanhaiAccountState(
-            hasStoredAuth: true,
-            account: account,
-            subscriptionImportStatus: '订阅自动导入失败，请稍后刷新重试。',
-          );
-        }
-      }
+      await _syncSubscription(authData, account);
     } on ShanhaiAccountException catch (error) {
       if (error.authenticationExpired) {
         await _repository.logout();
