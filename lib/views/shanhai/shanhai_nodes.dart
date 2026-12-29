@@ -449,19 +449,20 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     bool isPaid,
   ) {
     final availableRegions = candidates.availableRegions;
-    final selectedRegion =
-        availableRegions
-            .where((region) => region.$2 == ref.watch(_shanhaiHomeRegionProvider))
-            .firstOrNull ??
-        availableRegions
-            .where(
-              (region) => RegExp(
-                region.$3,
-                caseSensitive: false,
-              ).hasMatch(candidates.currentLeaf),
-            )
-            .firstOrNull ??
-        availableRegions.firstOrNull;
+    final selectedRegion = !isPaid
+        ? null
+        : availableRegions
+                  .where((region) => region.$2 == ref.watch(_shanhaiHomeRegionProvider))
+                  .firstOrNull ??
+              availableRegions
+                  .where(
+                    (region) => RegExp(
+                      region.$3,
+                      caseSensitive: false,
+                    ).hasMatch(candidates.currentLeaf),
+                  )
+                  .firstOrNull ??
+              availableRegions.firstOrNull;
     final allMatchedRegionNodes = selectedRegion == null
         ? <Proxy>[]
         : candidates.selectableAllNodes
@@ -553,6 +554,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     _ShanhaiNodeSelection selection,
     bool isPaid,
   ) {
+    if (!isPaid) return const [];
     final cards = <Widget>[];
     for (final region in _regions) {
       final card = _buildRegionCard(region, candidates, selection, isPaid);
@@ -586,7 +588,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
               )
               .toList();
     final hasChoices = options.isNotEmpty;
-    if (!hasChoices && label != '新加坡') return null;
+    if (!hasChoices) return null;
     options.sort(
       (a, b) => _probeRank(
         selection.probeOf(a),
