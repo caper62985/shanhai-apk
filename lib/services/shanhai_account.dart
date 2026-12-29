@@ -53,6 +53,7 @@ class ShanhaiAccount {
   const ShanhaiAccount({
     required this.email,
     required this.planName,
+    required this.isFreePlan,
     required this.expire,
     required this.upload,
     required this.download,
@@ -62,6 +63,7 @@ class ShanhaiAccount {
 
   final String email;
   final String planName;
+  final bool? isFreePlan;
   final int expire;
   final int upload;
   final int download;
@@ -260,12 +262,29 @@ class ShanhaiPanelApi {
       final info = _unwrap(responses[0]);
       final subscription = _unwrap(responses[1]);
       final plan = _firstNonNull([
+        subscription['plan_name'],
+        info['plan_name'],
         subscription['plan'],
         info['plan'],
         subscription['plan_id'],
         info['plan_id'],
       ]);
       final planName = _planName(plan);
+      final planMap = plan is Map
+          ? Map<String, dynamic>.from(plan)
+          : const <String, dynamic>{};
+      final freeFlag = _firstNonNull([
+        subscription['is_free'], info['is_free'],
+        subscription['free'], info['free'],
+        planMap['is_free'], planMap['free'],
+      ]);
+      final isFreePlan = _boolean(freeFlag) ??
+          (RegExp(r'免费|free', caseSensitive: false).hasMatch(planName)
+              ? true
+              : RegExp(r'标准|付费|premium|standard|paid', caseSensitive: false)
+                    .hasMatch(planName)
+              ? false
+              : null);
       final expire = _integer(
         _firstNonNull([subscription['expired_at'], info['expired_at']]),
       );
@@ -288,6 +307,7 @@ class ShanhaiPanelApi {
             ? _string(info['email'])
             : emailFallback,
         planName: planName,
+        isFreePlan: isFreePlan,
         expire: expire,
         upload: upload,
         download: download,
@@ -342,6 +362,26 @@ class ShanhaiPanelApi {
     if (plan is String && plan.trim().isNotEmpty) return plan.trim();
     if (plan is num) return '套餐 ID ${plan.toInt()}';
     return '未提供套餐名称';
+  }
+
+  static bool? _boolean(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value is String) {
+      switch (value.trim().toLowerCase()) {
+        case '1':
+        case 'true':
+        case 'yes':
+        case 'free':
+          return true;
+        case '0':
+        case 'false':
+        case 'no':
+        case 'paid':
+          return false;
+      }
+    }
+    return null;
   }
 
   static int _integer(dynamic value) {
@@ -524,7 +564,14 @@ class ShanhaiAccountNotifier extends Notifier<ShanhaiAccountState> {
         try {
           await ref
               .read(profilesActionProvider.notifier)
-              .importProfileFromLinkSilently(link, label: '山海订阅');
+              .importProfileFromLinkSilently(
+                link,
+                label: account.isFreePlan == true ||
+                        RegExp(r'免费|free', caseSensitive: false)
+                            .hasMatch(account.planName)
+                    ? '山海免费版'
+                    : '山海标准版',
+              );
           state = ShanhaiAccountState(
             hasStoredAuth: true,
             account: account,
