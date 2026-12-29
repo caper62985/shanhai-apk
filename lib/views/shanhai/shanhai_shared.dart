@@ -66,6 +66,8 @@ Widget _page(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('云际', style: _t(context, 21, _ink, true)),
+                    Text('YUNJI · 7 × 24 · 120%', style: _t(context, 10, _amber, true)),
+                    const SizedBox(height: 2),
                     Text('全天候连接，始终多一点', style: _t(context, 12, _sub)),
                   ],
                 ),
