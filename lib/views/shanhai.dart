@@ -202,26 +202,36 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
           Text(state.error!, style: const TextStyle(color: Color(0xFFB3261E))),
         ],
         const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            FilledButton.icon(
-              onPressed: state.loading
-                  ? null
-                  : () => ref.read(shanhaiAccountProvider.notifier).refresh(),
-              icon: state.loading
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: ActivityIndicator(size: 18),
-                    )
-                  : const GlyphIcon(AppGlyphs.refresh, fill: 1),
-              label: const Text('刷新套餐与流量'),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                onPressed: state.loading
+                    ? null
+                    : () => ref.read(shanhaiAccountProvider.notifier).refresh(),
+                icon: state.loading
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: ActivityIndicator(size: 18),
+                      )
+                    : const GlyphIcon(AppGlyphs.refresh, fill: 1),
+                label: const Text('刷新套餐与流量'),
+              ),
             ),
-            TextButton(
-              onPressed: state.loading
-                  ? null
-                  : () => ref.read(shanhaiAccountProvider.notifier).logout(),
-              child: const Text('退出登录'),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: state.loading
+                    ? null
+                    : () => ref.read(shanhaiAccountProvider.notifier).logout(),
+                child: const Text('退出登录'),
+              ),
             ),
           ],
         ),

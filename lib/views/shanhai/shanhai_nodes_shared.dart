@@ -80,14 +80,10 @@ bool _isSpeedTestable(Proxy proxy) => !const {
 
 String _probeLabel(ShanhaiProbeResult? probe) {
   if (probe == null) return '未测速';
+  if (probe.available == false) return '测速失败';
   final entry = probe.entryDelayMs;
-  if (probe.available == false) {
-    return entry == null ? '测速失败' : '测速失败 · 入口 $entry ms';
-  }
-  if (probe.available == true) {
-    return entry == null ? '代理可用 · 入口未测' : '代理可用 · 入口 $entry ms';
-  }
-  return entry == null ? '入口未测' : '入口 $entry ms';
+  if (entry == null || entry <= 0) return '测速失败';
+  return '${entry}ms';
 }
 
 Color _probeColor(ShanhaiProbeResult? probe) {

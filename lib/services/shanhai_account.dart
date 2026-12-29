@@ -5,11 +5,12 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/providers/http.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-const shanhaiPanelApiBaseUrl = 'https://panel.cfvps.cc.cd/api/v1/';
+const shanhaiPanelApiBaseUrl = 'https://panel.zaikafei.com/api/v1/';
 const _authDataStorageKey = 'shanhai.panel.auth_data';
 
 abstract interface class ShanhaiAuthDataStorage {
@@ -84,11 +85,16 @@ Dio _createDirectPanelDio() {
 }
 
 class ShanhaiPanelApi {
-  ShanhaiPanelApi({Dio? dio, String baseUrl = shanhaiPanelApiBaseUrl})
-    : _dio = dio,
-      _baseUrl = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
+  ShanhaiPanelApi({
+    Dio? dio,
+    ProviderContainer? container,
+    String baseUrl = shanhaiPanelApiBaseUrl,
+  }) : _dio = dio,
+       _container = container,
+       _baseUrl = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
 
   final Dio? _dio;
+  final ProviderContainer? _container;
   final String _baseUrl;
   static final Dio _fallbackDio = _createDirectPanelDio();
   static const MethodChannel _directChannel =
@@ -117,15 +123,32 @@ class ShanhaiPanelApi {
       return response.data;
     }
 
-    final response = await _directChannel.invokeMapMethod<String, dynamic>(
-      'directHttp',
-      {
-        'url': url,
-        'method': method,
-        'headers': headers ?? <String, String>{},
-        if (data != null) 'body': jsonEncode(data),
-      },
-    );
+    Map<String, dynamic>? response;
+    try {
+      response = await _directChannel.invokeMapMethod<String, dynamic>(
+        'directHttp',
+        {
+          'url': url,
+          'method': method,
+          'headers': headers ?? <String, String>{},
+          if (data != null) 'body': jsonEncode(data),
+        },
+      );
+    } on PlatformException {
+      response = await _retryThroughRunningProxy(
+        method,
+        url,
+        data: data,
+        headers: headers,
+      );
+    } on SocketException {
+      response = await _retryThroughRunningProxy(
+        method,
+        url,
+        data: data,
+        headers: headers,
+      );
+    }
     if (response == null) {
       throw const ShanhaiAccountException('直连网络请求没有返回结果。');
     }
@@ -148,6 +171,42 @@ class ShanhaiPanelApi {
     } on FormatException {
       throw const ShanhaiAccountException('服务器返回数据格式无法识别。');
     }
+  }
+
+  Future<Map<String, dynamic>?> _retryThroughRunningProxy(
+    String method,
+    String url, {
+    Map<String, dynamic>? data,
+    Map<String, String>? headers,
+  }) async {
+    final container = _container;
+    if (container == null ||
+        !container.read(isStartProvider) ||
+        container.read(servicePausedProvider)) {
+      throw const ShanhaiAccountException('直连请求失败，当前代理未运行，无法通过代理重试。');
+    }
+    final dio = Dio();
+    dio.httpClientAdapter = IOHttpClientAdapter(
+      createHttpClient: () => HttpClient()
+        ..findProxy = (uri) => FlClashHttpOverrides.findProxyFor(container, uri),
+    );
+    final response = await dio.request<dynamic>(
+      url,
+      data: data,
+      options: Options(
+        method: method,
+        headers: headers,
+        contentType: data == null ? null : Headers.jsonContentType,
+        responseType: ResponseType.json,
+        followRedirects: false,
+      ),
+    );
+    return <String, dynamic>{
+      'statusCode': response.statusCode ?? 0,
+      'body': response.data is String
+          ? response.data
+          : jsonEncode(response.data),
+    };
   }
 
   Future<String> login(String email, String password) async {
@@ -355,7 +414,7 @@ class ShanhaiAccountRepository {
 
 final shanhaiAccountRepositoryProvider = Provider<ShanhaiAccountRepository>(
   (ref) => ShanhaiAccountRepository(
-    api: ShanhaiPanelApi(),
+    api: ShanhaiPanelApi(container: ref.container),
     storage: FlutterSecureShanhaiAuthDataStorage(),
   ),
 );

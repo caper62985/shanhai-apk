@@ -193,52 +193,68 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
 
   Widget _toolbar(Profile? profile, {VoidCallback? onRetest, bool testing = false}) {
     final canRefresh = profile?.url.trim().isNotEmpty ?? false;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.end,
-          children: [
-            if (onRetest != null)
-              TextButton.icon(
-                onPressed: testing ? null : onRetest,
-                icon: testing
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: ActivityIndicator(size: 16),
-                      )
-                    : const GlyphIcon(AppGlyphs.speed, size: 16),
-                label: Text(
-                  testing ? '测速中…' : '测速',
-                  style: _t(context, 12, _green, true),
+    return SizedBox(
+      width: 276,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Row(
+            children: [
+              if (onRetest != null)
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: testing ? null : onRetest,
+                    icon: testing
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: ActivityIndicator(size: 16),
+                          )
+                        : const GlyphIcon(AppGlyphs.speed, size: 18),
+                    label: Text(testing ? '测速中…' : '测速',
+                        style: _t(context, 14, null, true)),
+                  ),
+                ),
+              if (onRetest != null) const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: canRefresh && !_refreshingSubscription
+                      ? () => unawaited(_refreshSubscription())
+                      : null,
+                  icon: _refreshingSubscription
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: ActivityIndicator(size: 16),
+                        )
+                      : const GlyphIcon(AppGlyphs.refresh, size: 18),
+                  label: Text('刷新订阅',
+                      style: _t(context, 14, null, true)),
                 ),
               ),
-            TextButton.icon(
-              onPressed: canRefresh && !_refreshingSubscription
-                  ? () => unawaited(_refreshSubscription())
-                  : null,
-              icon: _refreshingSubscription
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: ActivityIndicator(size: 16),
-                    )
-                  : const GlyphIcon(AppGlyphs.refresh, size: 16),
-              label: Text('刷新订阅', style: _t(context, 12, _green, true)),
-            ),
-          ],
-        ),
-        SizedBox(
-          width: 170,
-          child: Text(
-            '每日更新最快节点；测速失败或超时可刷新订阅',
-            textAlign: TextAlign.right,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: _t(context, 10, _sub),
+            ],
           ),
-        ),
-      ],
+          const SizedBox(height: 3),
+          SizedBox(
+            width: 276,
+            child: Text(
+              '每日更新最快节点；测速失败或超时可刷新订阅',
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: _t(context, 10, _sub),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -777,11 +793,9 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                     selected: selected == choice.$2,
                     onPressed: () {
                       setState(() => _autoRegion = choice.$2);
-                      if (_autoEnabled) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          _autoTick?.call(true, false);
-                        });
-                      }
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _autoTick?.call(true, false);
+                      });
                     },
                   ),
               ],
