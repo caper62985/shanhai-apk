@@ -270,13 +270,14 @@ class ShanhaiPanelApi {
         info['plan_id'],
       ]);
       final planName = _planName(plan);
-      final planMap = plan is Map
-          ? Map<String, dynamic>.from(plan)
+      final rawPlan = _firstNonNull([subscription['plan'], info['plan']]);
+      final planMap = rawPlan is Map
+          ? Map<String, dynamic>.from(rawPlan)
           : const <String, dynamic>{};
       final freeFlag = _firstNonNull([
         subscription['is_free'], info['is_free'],
         subscription['free'], info['free'],
-        planMap['is_free'], planMap['free'],
+        planMap['is_free'], planMap['free'], planMap['plan_type'], planMap['type'],
       ]);
       final isFreePlan = _boolean(freeFlag) ??
           (RegExp(r'免费|free', caseSensitive: false).hasMatch(planName)
