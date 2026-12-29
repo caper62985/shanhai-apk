@@ -429,12 +429,8 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     final selectableAllNodes = accessibleNodes
         .where((proxy) => isPaid || !_isHomeProxy(proxy))
         .toList();
-    final availableRegions = _regions.where((region) {
-      final matcher = RegExp(region.$3, caseSensitive: false);
-      return accessibleNodes.any((proxy) => matcher.hasMatch(proxy.name)) ||
-          autoGroups.any((proxy) => matcher.hasMatch(proxy.name)) ||
-          region.$2 == '新加坡';
-    }).toList();
+    // Paid plans always expose the four supported country choices.
+    final availableRegions = List<(String, String, String)>.of(_regions);
     return _ShanhaiNodeCandidates(
       groups: groups,
       group: group,
@@ -722,31 +718,10 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     _ShanhaiNodeSelection selection,
     bool isPaid,
   ) {
-    final choices = <(String, String)>[];
-    if (isPaid) {
-      for (final region in candidates.availableRegions) {
-        if (candidates.selectableAllNodes.any(
-          (proxy) => _countryOf(proxy) == region.$2,
-        )) {
-          choices.add((region.$1, region.$2));
-        }
-      }
-      if (candidates.selectableAllNodes.any(
-        (proxy) => _countryOf(proxy) == '韩国',
-      )) {
-        choices.add(('🇰🇷', '韩国'));
-      }
-      if (candidates.selectableAllNodes.any(
-        (proxy) => _countryOf(proxy) == '日本家宽',
-      )) {
-        choices.add(('🇯🇵', '日本家宽'));
-      }
-      if (candidates.selectableAllNodes.any(
-        (proxy) => _countryOf(proxy) == '韩国家宽',
-      )) {
-        choices.add(('🇰🇷', '韩国家宽'));
-      }
-    }
+    final choices = <(String, String)>[
+      if (isPaid)
+        for (final region in _regions) (region.$1, region.$2),
+    ];
     final selected = _autoRegion ?? selection.selectedRegion?.$2;
     return _box(
       Column(
@@ -842,7 +817,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                       locked
                           ? '付费版专享 · 暂不可选'
                           : current
-                          ? '当前使用'
+                          ? '当前使用 · ${_probeLabel(probe)}'
                           : unreachable
                           ? '由其他策略组管理'
                           : '点一下切换',
