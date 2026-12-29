@@ -1,6 +1,15 @@
 part of 'shanhai.dart';
 
-bool _isPaid(Profile? p) {
+bool _isPaid(Profile? p, [ShanhaiAccount? account]) {
+  if (account?.isFreePlan != null) return account!.isFreePlan == false;
+  final planName = account?.planName ?? '';
+  if (RegExp(r'免费|free', caseSensitive: false).hasMatch(planName)) {
+    return false;
+  }
+  if (RegExp(r'标准|付费|premium|standard|paid', caseSensitive: false)
+      .hasMatch(planName)) {
+    return true;
+  }
   final label = p?.realLabel.trim() ?? '';
   if (label.isEmpty) return false;
   // Free subscriptions may also carry the SHANHAI brand in their label.
@@ -134,6 +143,7 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
 
   Widget _subscriptionSummary(int? currentId) {
     final currentProfile = ref.watch(currentProfileProvider);
+    final account = ref.watch(shanhaiAccountProvider).account;
     final info = currentProfile?.subscriptionInfo;
     return Column(
       children: [
@@ -142,7 +152,7 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
             children: [
               Expanded(
                 child: Text(
-                  '当前套餐 · ${_isPaid(currentProfile) ? '标准版' : '免费版'}',
+                  '当前套餐 · ${_isPaid(currentProfile, account) ? '标准版' : '免费版'}',
                   style: _t(context, 16, _ink, true),
                 ),
               ),
