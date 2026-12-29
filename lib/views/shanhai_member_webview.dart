@@ -24,7 +24,7 @@ class _ShanhaiMemberWebViewState extends State<ShanhaiMemberWebView> {
           },
         ),
       )
-      ..loadRequest(Uri.parse('https://panel.zaikafei.com'));
+      ..loadRequest(Uri.parse('https://panel.724120.xyz'));
   }
 
   @override
