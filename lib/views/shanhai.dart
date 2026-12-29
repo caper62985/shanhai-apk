@@ -209,10 +209,8 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
               width: double.infinity,
               child: FilledButton.icon(
                 style: ButtonStyle(
-                  minimumSize: WidgetStatePropertyAll(Size.fromHeight(48)),
-                  textStyle: WidgetStatePropertyAll(
-                    TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
+                  minimumSize: Size.fromHeight(48),
+                  textStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
                 onPressed: state.loading
                     ? null
