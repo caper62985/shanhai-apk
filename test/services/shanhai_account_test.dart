@@ -215,7 +215,7 @@ void main() {
         expect(account.email, 'member@example.com');
         expect(account.planName, '标准套餐');
         expect(account.isFreePlan, isFalse);
-        expect(account.subscriptionLabel, '山海标准版');
+        expect(account.subscriptionLabel, '云际标准版');
         expect(account.expire, 1_900_000_000);
         expect(account.upload, 1_073_741_824);
         expect(account.download, 536_870_912);
@@ -254,7 +254,7 @@ void main() {
       final account = await repository.fetchAccount('Bearer free-token');
       expect(account.planName, '基础套餐');
       expect(account.isFreePlan, isTrue);
-      expect(account.subscriptionLabel, '山海免费版');
+      expect(account.subscriptionLabel, '云际免费版');
     });
 
     test(
