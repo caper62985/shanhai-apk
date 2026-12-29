@@ -5,14 +5,16 @@ class _DelayTestTarget {
     required this.proxyName,
     required this.testUrl,
     required this.key,
+    this.directOnly = false,
   });
 
   final String proxyName;
   final String testUrl;
   final String key;
+  final bool directOnly;
 }
 
-typedef _DelayTestBatch = ({List<Proxy> proxies, String? testUrl});
+typedef _DelayTestBatch = ({List<Proxy> proxies, String? testUrl, bool directOnly});
 
 /// The tests queued or running, shared by every request until all have settled.
 class _DelayWindow {
@@ -375,18 +377,18 @@ class ProxiesAction extends _$ProxiesAction {
   /// A tap on one node does not wait behind the tests already queued.
   Future<void> proxyDelayTest(Proxy proxy, [String? testUrl]) {
     return _runDelayTests([
-      (proxies: [proxy], testUrl: testUrl),
+      (proxies: [proxy], testUrl: testUrl, directOnly: false),
     ], queued: false);
   }
 
-  Future<void> delayTest(List<Proxy> proxies, [String? testUrl]) async {
-    await _runDelayTests([(proxies: proxies, testUrl: testUrl)]);
+  Future<void> delayTest(List<Proxy> proxies, [String? testUrl, bool directOnly = false]) async {
+    await _runDelayTests([(proxies: proxies, testUrl: testUrl, directOnly: directOnly)]);
     ref.read(sortNumProvider.notifier).add();
   }
 
   Future<void> delayTestGroups(List<Group> groups) async {
     await _runDelayTests([
-      for (final group in groups) (proxies: group.all, testUrl: group.testUrl),
+      for (final group in groups) (proxies: group.all, testUrl: group.testUrl, directOnly: false),
     ]);
     ref.read(sortNumProvider.notifier).add();
   }
@@ -437,7 +439,7 @@ class ProxiesAction extends _$ProxiesAction {
           continue;
         }
         final currentTestUrl = state.testUrl.takeFirstValid([fallbackTestUrl]);
-        final key = delayTestKey(currentTestUrl, state.proxyName);
+        final key = '${delayTestKey(currentTestUrl, state.proxyName)}:${batch.directOnly}';
         if (!seen.add(key)) {
           continue;
         }
@@ -446,6 +448,7 @@ class ProxiesAction extends _$ProxiesAction {
             proxyName: state.proxyName,
             testUrl: currentTestUrl,
             key: key,
+            directOnly: batch.directOnly,
           ),
         );
       }
@@ -463,7 +466,9 @@ class ProxiesAction extends _$ProxiesAction {
     }
     final window = _delayWindow ??= _DelayWindow();
     final pending = ref.read(pendingDelayTestsProvider.notifier);
-    final timeout = ref.read(appSettingProvider).delayTestTimeout;
+    final timeout = targets.any((target) => target.directOnly)
+        ? 5000
+        : ref.read(appSettingProvider).delayTestTimeout;
     final added = [
       for (final target in targets)
         if (!window.probes.containsKey(target.key)) target,
@@ -531,6 +536,34 @@ class ProxiesAction extends _$ProxiesAction {
       return;
     }
     ref.read(pendingDelayTestsProvider.notifier).start(target.key);
+    if (target.directOnly) {
+      int? latency;
+      // A failed direct TCP probe gets one complete retry before being marked failed.
+      for (var attempt = 0; attempt < 2 && latency == null; attempt++) {
+        if (window.cancelled.isCompleted) return;
+        latency = await _probeEntryLatency(target.proxyName, 5000);
+      }
+      if (window.cancelled.isCompleted) return;
+      ref.read(shanhaiProbeProvider.notifier).setResult(
+        target.proxyName,
+        entryDelayMs: latency,
+        available: latency != null,
+      );
+      ref.read(delayDataSourceProvider.notifier).setDelay(
+        Delay(
+          name: target.proxyName,
+          url: target.testUrl,
+          value: latency ?? -1,
+        ),
+      );
+      if (latency == null) {
+        commonPrint.log(
+          'Direct TCP speed test failed twice for ${target.proxyName}',
+          logLevel: LogLevel.warning,
+        );
+      }
+      return;
+    }
     final entryLatencyFuture = _probeEntryLatency(target.proxyName, timeout);
     try {
       final result = await _core.api.testDelay(
