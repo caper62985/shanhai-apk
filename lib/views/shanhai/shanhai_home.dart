@@ -97,7 +97,7 @@ class ShanhaiHome extends ConsumerWidget {
       _nodeModeCard(
         context,
         ref,
-        node: node,
+        node: actualNode ?? node,
         delayLabel: _probeLabel(probe),
         delayColor: _probeColor(probe),
         mode: mode,
