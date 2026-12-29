@@ -86,7 +86,7 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
         Text('网站账号登录', style: AppTextStyle.title2.of(context)),
         const SizedBox(height: 8),
         Text(
-          '使用你在山海网站注册的邮箱和密码登录。密码仅用于本次认证，不会保存到本机。',
+          '使用你在云际网站注册的邮箱和密码登录。密码仅用于本次认证，不会保存到本机。',
           style: AppTextStyle.body.of(context),
         ),
         const SizedBox(height: 20),
@@ -148,7 +148,7 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('山海网站账号', style: AppTextStyle.title2.of(context)),
+          Text('云际网站账号', style: AppTextStyle.title2.of(context)),
           const SizedBox(height: 10),
           if (state.loading)
             const Center(child: ActivityIndicator())
@@ -182,7 +182,7 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('山海网站账号', style: AppTextStyle.title2.of(context)),
+        Text('云际网站账号', style: AppTextStyle.title2.of(context)),
         const SizedBox(height: 12),
         _row('邮箱', account.email.isEmpty ? '服务器未返回' : account.email),
         _row('当前套餐', account.planName),
@@ -243,13 +243,13 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
   Widget build(BuildContext context) {
     final state = ref.watch(shanhaiAccountProvider);
     return Scaffold(
-      title: '山海会员与套餐',
+      title: '云际会员中心',
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text('山海', style: AppTextStyle.title1.of(context)),
+          Text('云际', style: AppTextStyle.title1.of(context)),
           const SizedBox(height: 4),
-          Text('世界在指尖', style: AppTextStyle.callout.of(context)),
+          Text('全天候连接，始终多一点', style: AppTextStyle.callout.of(context)),
           const SizedBox(height: 24),
           if (state.hasStoredAuth) _savedSession(state) else _loginForm(state),
           const SizedBox(height: 24),
