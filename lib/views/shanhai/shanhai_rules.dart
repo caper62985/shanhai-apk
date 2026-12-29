@@ -720,7 +720,7 @@ class _ShanhaiRulesState extends ConsumerState<ShanhaiRules> {
   }
 }
 
-/// Placeholder until a server reports the plan: 山海 subscriptions count as paid.
+/// Placeholder until a server reports the plan: 云际 subscriptions count as paid.
 
 class _AdvancedRulesSection extends StatefulWidget {
   const _AdvancedRulesSection({
