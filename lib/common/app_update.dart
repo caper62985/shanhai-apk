@@ -18,7 +18,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:path/path.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const shanhaiUpdateManifestUrl = 'https://shanhai.xyz.ci/shanhai/update.json';
+const shanhaiUpdateManifestUrl = 'https://724120.xyz/shanhai/update.json';
 
 sealed class UpdateState {
   const UpdateState();
