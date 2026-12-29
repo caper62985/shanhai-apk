@@ -214,6 +214,8 @@ void main() {
         }
         expect(account.email, 'member@example.com');
         expect(account.planName, '标准套餐');
+        expect(account.isFreePlan, isFalse);
+        expect(account.subscriptionLabel, '山海标准版');
         expect(account.expire, 1_900_000_000);
         expect(account.upload, 1_073_741_824);
         expect(account.download, 536_870_912);
@@ -224,6 +226,36 @@ void main() {
         );
       },
     );
+
+    test('uses the membership free-plan field instead of subscription label', () async {
+      final adapter = _ScriptedAdapter((options) {
+        if (options.path.endsWith('/user/info')) {
+          return _json({'data': {'email': 'free@example.com'}});
+        }
+        if (options.path.endsWith('/user/getSubscribe')) {
+          return _json({
+            'data': {
+              'plan': {'name': '基础套餐', 'type': 'free'},
+              'is_free': true,
+              'subscribe_url': 'https://panel.example/free-sub',
+            },
+          });
+        }
+        return _json({'message': 'unexpected endpoint'}, status: 404);
+      });
+      final repository = ShanhaiAccountRepository(
+        api: ShanhaiPanelApi(
+          dio: Dio()..httpClientAdapter = adapter,
+          baseUrl: 'https://panel.example/api/v1/',
+        ),
+        storage: _MemoryAuthDataStorage(),
+      );
+
+      final account = await repository.fetchAccount('Bearer free-token');
+      expect(account.planName, '基础套餐');
+      expect(account.isFreePlan, isTrue);
+      expect(account.subscriptionLabel, '山海免费版');
+    });
 
     test(
       'does not persist auth_data that decodes to submitted credentials',
