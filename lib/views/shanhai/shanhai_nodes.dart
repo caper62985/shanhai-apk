@@ -147,7 +147,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   Widget _toolbar(Profile? profile, {VoidCallback? onRetest, bool testing = false}) {
     final canRefresh = profile?.url.trim().isNotEmpty ?? false;
     return SizedBox(
-      width: 170,
+      width: 230,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -158,7 +158,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                 Expanded(
                   child: FilledButton.icon(
                     style: ButtonStyle(
-                      minimumSize: Size(0, 60),
+                      minimumSize: Size(0, 48),
                       padding: EdgeInsets.symmetric(horizontal: 12),
                     ),
                     onPressed: testing ? null : onRetest,
@@ -196,7 +196,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
           ),
           const SizedBox(height: 3),
           SizedBox(
-            width: 170,
+            width: 230,
             child: Text(
               '每日更新最快节点；\n测速失败或超时可刷新订阅',
               textAlign: TextAlign.left,
