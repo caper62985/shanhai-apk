@@ -138,7 +138,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
       await ref.read(proxiesActionProvider.notifier).delayTest(
         nodes,
         testUrl,
-        directOnly: true,
+        true,
       );
       if (mounted) _showNotice(context, '测速完成，节点可用性和入口 TCP 延迟已更新');
     } catch (error) {
@@ -275,7 +275,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
       await action.delayTest(
         testable,
         nestedGroup?.testUrl ?? group.testUrl,
-        directOnly: true,
+        true,
       );
       if (!mounted) return false;
       ShanhaiProbeResult? probeOf(Proxy proxy) {
@@ -533,7 +533,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
               .delayTest(
                 speedTestNodes,
                 candidates.group.testUrl,
-                directOnly: true,
+                true,
               ),
         );
       });
