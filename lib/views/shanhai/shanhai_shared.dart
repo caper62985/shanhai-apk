@@ -73,7 +73,7 @@ Widget _page(
               if (headerActions != null) const SizedBox(width: 8),
               if (headerActions != null)
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 170),
+                  constraints: const BoxConstraints(maxWidth: 224),
                   child: headerActions,
                 ),
             ],
@@ -81,7 +81,8 @@ Widget _page(
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
+            // Leave room for the persistent bottom navigation bar.
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 104),
             children: children,
           ),
         ),
