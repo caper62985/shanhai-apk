@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:fl_clash/services/shanhai_account.dart';
+import 'package:flutter/material.dart' show ScaffoldMessenger, SnackBar, Text;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_flutter/webview_flutter.dart';
