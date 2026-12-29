@@ -54,9 +54,6 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
       _autoTimer = Timer.periodic(const Duration(minutes: 10), (_) {
         _autoTick?.call(false, true);
       });
-      if (paidMode) {
-        });
-      }
     }
   }
 
@@ -199,7 +196,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
           ),
           const SizedBox(height: 3),
           SizedBox(
-            width: 276,
+            width: 300,
             child: Text(
               '每日更新最快节点；测速失败或超时可刷新订阅',
               textAlign: TextAlign.right,
