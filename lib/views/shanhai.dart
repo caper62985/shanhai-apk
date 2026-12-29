@@ -208,9 +208,11 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                style: const ButtonStyle(
+                  minimumSize: MaterialStatePropertyAll(Size.fromHeight(48)),
+                  textStyle: MaterialStatePropertyAll(
+                    TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
                 ),
                 onPressed: state.loading
                     ? null

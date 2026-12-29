@@ -204,9 +204,9 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
               if (onRetest != null)
                 Expanded(
                   child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    style: const ButtonStyle(
+                      minimumSize: MaterialStatePropertyAll(Size(0, 44)),
+                      padding: MaterialStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
                     ),
                     onPressed: testing ? null : onRetest,
                     icon: testing
@@ -216,16 +216,16 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                           )
                         : const GlyphIcon(AppGlyphs.speed, size: 18),
                     label: Text(testing ? '测速中…' : '测速',
-                        style: _t(context, 14, null, true)),
+                        style: _t(context, 14, _green, true)),
                   ),
                 ),
               if (onRetest != null) const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
+                  style: const ButtonStyle(
+                      minimumSize: MaterialStatePropertyAll(Size(0, 44)),
+                      padding: MaterialStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+                    ),
                   onPressed: canRefresh && !_refreshingSubscription
                       ? () => unawaited(_refreshSubscription())
                       : null,
@@ -236,7 +236,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                         )
                       : const GlyphIcon(AppGlyphs.refresh, size: 18),
                   label: Text('刷新订阅',
-                      style: _t(context, 14, null, true)),
+                      style: _t(context, 14, _green, true)),
                 ),
               ),
             ],
