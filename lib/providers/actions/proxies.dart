@@ -496,18 +496,12 @@ class ProxiesAction extends _$ProxiesAction {
   Future<int?> _probeEntryLatency(String proxyName, int timeout) async {
     if (!system.isAndroid) return null;
     try {
-      var currentName = proxyName;
-      final visited = <String>{};
-      JsonMap? definition;
-      for (var hop = 0; hop < 8 && visited.add(currentName); hop++) {
-        definition = await _core.api.proxyDefinition(currentName);
-        if (definition == null) return null;
-        final dialer = definition['dialer-proxy'];
-        if (dialer is! String || dialer.isEmpty) break;
-        currentName = dialer;
-      }
-      final host = definition?['server'];
-      final rawPort = definition?['port'];
+      // Measure the selected node's own entry endpoint, not a chained
+      // dialer or a full proxied HTTP request.
+      final definition = await _core.api.proxyDefinition(proxyName);
+      if (definition == null) return null;
+      final host = definition['server'];
+      final rawPort = definition['port'];
       final port = rawPort is int ? rawPort : int.tryParse('$rawPort');
       if (host is! String ||
           host.isEmpty ||
