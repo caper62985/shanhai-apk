@@ -377,7 +377,7 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
     final profiles = ref.watch(profilesProvider);
     final currentId = ref.watch(currentProfileIdProvider);
     return _page(context, [
-      _title(context, '我的订阅', '换设备时，把订阅链接粘贴进来就行'),
+      _title(context, '我的订阅', '登录云际会员中心后，套餐与订阅将自动同步'),
       _subscriptionSummary(currentId),
       for (final profile in profiles) _profileCard(profile, currentId),
       _pendingSwitchCard(currentId),
