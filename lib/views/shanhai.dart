@@ -137,7 +137,7 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
                     child: ActivityIndicator(size: 18),
                   )
                 : const GlyphIcon(AppGlyphs.account, fill: 1),
-            label: Text(state.loading ? '正在登录…' : '登录并导入订阅'),
+            label: Text(state.loading ? '正在登录…' : '登录并同步订阅'),
           ),
         ),
       ],
@@ -186,7 +186,7 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
         Text('云际网站账号', style: AppTextStyle.title2.of(context)),
         const SizedBox(height: 12),
         _row('邮箱', account.email.isEmpty ? '服务器未返回' : account.email),
-        _row('当前套餐', account.planName),
+        _row('当前套餐', account.subscriptionLabel),
         _row('到期时间', _formatExpiry(account.expire)),
         _row('已用流量', account.total > 0 ? _formatBytes(used) : '服务器未提供总流量'),
         _row('总流量', account.total > 0 ? _formatBytes(account.total) : '服务器未提供'),
