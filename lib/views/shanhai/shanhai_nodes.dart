@@ -204,7 +204,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
               if (onRetest != null)
                 Expanded(
                   child: FilledButton.icon(
-                    style: const ButtonStyle(
+                    style: ButtonStyle(
                       minimumSize: MaterialStatePropertyAll(Size(0, 44)),
                       padding: MaterialStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
                     ),
@@ -222,7 +222,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
               if (onRetest != null) const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.icon(
-                  style: const ButtonStyle(
+                  style: ButtonStyle(
                       minimumSize: MaterialStatePropertyAll(Size(0, 44)),
                       padding: MaterialStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
                     ),

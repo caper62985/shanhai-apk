@@ -208,7 +208,7 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                style: const ButtonStyle(
+                style: ButtonStyle(
                   minimumSize: MaterialStatePropertyAll(Size.fromHeight(48)),
                   textStyle: MaterialStatePropertyAll(
                     TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
