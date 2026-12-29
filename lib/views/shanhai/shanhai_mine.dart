@@ -284,7 +284,7 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
   void _openMemberCenter() {
     Navigator.of(context).push(
       PageRouteBuilder<void>(
-        pageBuilder: (_, __, ___) => const ShanhaiMemberWebView(),
+        pageBuilder: (_, __, ___) => ShanhaiMemberWebView(),
       ),
     );
   }
