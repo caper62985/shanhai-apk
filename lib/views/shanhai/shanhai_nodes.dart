@@ -147,7 +147,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   Widget _toolbar(Profile? profile, {VoidCallback? onRetest, bool testing = false}) {
     final canRefresh = profile?.url.trim().isNotEmpty ?? false;
     return SizedBox(
-      width: 230,
+      width: 224,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -158,8 +158,8 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                 Expanded(
                   child: FilledButton.icon(
                     style: ButtonStyle(
-                      minimumSize: Size(0, 48),
-                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                     ),
                     onPressed: testing ? null : onRetest,
                     icon: testing
@@ -168,16 +168,21 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                             child: ActivityIndicator(size: 20),
                           )
                         : const GlyphIcon(AppGlyphs.speed, size: 20),
-                    label: Text(testing ? '测速中…' : '测速',
-                        style: _t(context, 15, _green, true)),
+                    label: Text(
+                      testing ? '测速中' : '测速',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      style: _t(context, 14, _green, true),
+                    ),
                   ),
                 ),
               if (onRetest != null) const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.icon(
                   style: ButtonStyle(
-                      minimumSize: Size(0, 60),
-                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                     ),
                   onPressed: canRefresh && !_refreshingSubscription
                       ? () => unawaited(_refreshSubscription())
@@ -188,15 +193,20 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
                           child: ActivityIndicator(size: 16),
                         )
                       : const GlyphIcon(AppGlyphs.refresh, size: 20),
-                  label: Text('刷新订阅',
-                      style: _t(context, 14, _green, true)),
+                  label: Text(
+                    '刷新订阅',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    style: _t(context, 14, _green, true),
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 3),
           SizedBox(
-            width: 230,
+            width: 224,
             child: Text(
               '每日更新最快节点；\n测速失败或超时可刷新订阅',
               textAlign: TextAlign.left,
