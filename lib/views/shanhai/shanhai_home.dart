@@ -1,6 +1,16 @@
 part of 'shanhai.dart';
 
-final _shanhaiHomeRegionProvider = StateProvider<String?>((ref) => null);
+final _shanhaiHomeRegionProvider =
+    NotifierProvider<_ShanhaiHomeRegionNotifier, String?>(
+      _ShanhaiHomeRegionNotifier.new,
+    );
+
+class _ShanhaiHomeRegionNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void select(String? region) => state = region;
+}
 
 class ShanhaiHome extends ConsumerWidget {
   const ShanhaiHome({super.key});
@@ -269,12 +279,29 @@ class ShanhaiHome extends ConsumerWidget {
               runSpacing: 6,
               children: [
                 for (final region in _regions)
-                  ChoiceChip(
-                    label: Text('${region.$1} ${region.$2}'),
-                    selected: selectedRegion == region.$2,
-                    onSelected: (_) => ref
+                  GestureDetector(
+                    onTap: () => ref
                         .read(_shanhaiHomeRegionProvider.notifier)
-                        .state = region.$2,
+                        .select(region.$2),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selectedRegion == region.$2 ? _green : _card,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${region.$1} ${region.$2}',
+                        style: _t(
+                          context,
+                          13,
+                          selectedRegion == region.$2 ? _bg : _ink,
+                          true,
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ),
