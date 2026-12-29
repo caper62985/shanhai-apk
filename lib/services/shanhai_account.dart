@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-const shanhaiPanelApiBaseUrl = 'https://panel.zaikafei.com/api/v1/';
+const shanhaiPanelApiBaseUrl = 'https://panel.724120.xyz/api/v1/';
 const _authDataStorageKey = 'shanhai.panel.auth_data';
 
 abstract interface class ShanhaiAuthDataStorage {
@@ -75,20 +75,20 @@ class ShanhaiAccount {
   String get subscriptionLabel {
     if (isFreePlan == true ||
         RegExp(r'免费|free', caseSensitive: false).hasMatch(planName)) {
-      return '山海免费版';
+      return '云际免费版';
     }
     if (RegExp(r'轻量|lite|light', caseSensitive: false).hasMatch(planName)) {
-      return '山海轻量版';
+      return '云际轻量版';
     }
     if (RegExp(r'大流量|流量包|traffic|large', caseSensitive: false)
         .hasMatch(planName)) {
-      return '山海大流量版';
+      return '云际大流量版';
     }
     if (RegExp(r'标准|standard|premium|paid', caseSensitive: false)
         .hasMatch(planName)) {
-      return '山海标准版';
+      return '云际标准版';
     }
-    return '山海标准版';
+    return '云际标准版';
   }
 
   SubscriptionInfo get subscriptionInfo => SubscriptionInfo(
