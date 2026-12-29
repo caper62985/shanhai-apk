@@ -39,14 +39,14 @@ class AboutView extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '关于山海',
+              '关于云际',
               style: AppTextStyle.title2.of(context, emphasized: true),
             ),
             const SizedBox(height: 16),
             for (final (title, content) in [
               (
                 '软件说明',
-                '山海是一款网络连接工具，提供配置管理、规则分流与流量转发等功能。节点及订阅服务由山海提供，具体服务内容以套餐说明为准。',
+                '云际是一款网络连接工具，提供配置管理、规则分流与流量转发等功能。节点及订阅服务由山海提供，具体服务内容以套餐说明为准。',
               ),
               ('使用须知', '请遵守所在国家或地区的法律法规。因违规使用本软件产生的相关后果，由使用者自行承担。'),
               ('开源声明', '本软件基于开源项目进行二次开发，并遵循 GPL-3.0 许可证。'),
@@ -193,7 +193,7 @@ class _AboutHero extends StatelessWidget {
           _DeveloperModeDetector(
             onEnterDeveloperMode: onEnterDeveloperMode,
             child: Text(
-              '山海',
+              '云际',
               style: AppTextStyle.title2.of(context, emphasized: true),
             ),
           ),
@@ -219,7 +219,7 @@ class _AboutHero extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: Text(
-              '山海提供配置管理、规则分流与流量转发等功能。',
+              '云际提供配置管理、规则分流与流量转发等功能。',
               textAlign: TextAlign.center,
               style: AppTextStyle.subheadline
                   .of(context)
