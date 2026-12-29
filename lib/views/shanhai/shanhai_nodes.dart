@@ -511,9 +511,9 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
     final autoHint = !coreReady
         ? '请先启动核心，再测速或切换节点'
         : auto != null
-        ? '代理访问仅判断可用，再按入口 TCP 延迟选最快节点；不会后台持续重排'
+        ? '直连节点 TCP 测速；每10分钟复测，快100ms以上才切换'
         : regionNodes.isNotEmpty
-        ? '代理访问仅判断可用；入口延迟只计 TCP 建连时间'
+        ? '直连节点 TCP 测速；在全部可用节点中选择最快节点'
         : hasLockedHomeNodes
         ? '该地区匹配的是付费住宅节点，当前套餐不可选择'
         : '当前配置没有该地区可测速节点，请检查订阅节点';
@@ -904,7 +904,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   ) => [
     Text('选节点', style: _t(context, 22, _ink, true)),
     Text(
-      selection.coreReady ? '入口延迟只计 TCP 建连时间；代理访问测试仅判断可用性' : '请先启动核心，才能测试节点延迟',
+      selection.coreReady ? '节点测速使用直连 TCP 建连，不经过代理；超时5秒并自动重试一次' : '请先启动核心，才能测试节点延迟',
       style: _t(context, 12, _sub),
     ),
     const SizedBox(height: 14),
