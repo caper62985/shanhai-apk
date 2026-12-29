@@ -70,6 +70,27 @@ class ShanhaiAccount {
   final int total;
   final String? subscribeUrl;
 
+  bool get isPaidPlan => isFreePlan == false;
+
+  String get subscriptionLabel {
+    if (isFreePlan == true ||
+        RegExp(r'免费|free', caseSensitive: false).hasMatch(planName)) {
+      return '山海免费版';
+    }
+    if (RegExp(r'轻量|lite|light', caseSensitive: false).hasMatch(planName)) {
+      return '山海轻量版';
+    }
+    if (RegExp(r'大流量|流量包|traffic|large', caseSensitive: false)
+        .hasMatch(planName)) {
+      return '山海大流量版';
+    }
+    if (RegExp(r'标准|standard|premium|paid', caseSensitive: false)
+        .hasMatch(planName)) {
+      return '山海标准版';
+    }
+    return '山海标准版';
+  }
+
   SubscriptionInfo get subscriptionInfo => SubscriptionInfo(
     upload: upload,
     download: download,
@@ -261,6 +282,15 @@ class ShanhaiPanelApi {
       ]);
       final info = _unwrap(responses[0]);
       final subscription = _unwrap(responses[1]);
+      final rawPlan = _firstNonNull([
+        subscription['plan'],
+        info['plan'],
+        subscription['plan_id'],
+        info['plan_id'],
+      ]);
+      final planMap = rawPlan is Map
+          ? Map<String, dynamic>.from(rawPlan)
+          : const <String, dynamic>{};
       final plan = _firstNonNull([
         subscription['plan_name'],
         info['plan_name'],
@@ -270,20 +300,28 @@ class ShanhaiPanelApi {
         info['plan_id'],
       ]);
       final planName = _planName(plan);
-      final rawPlan = _firstNonNull([subscription['plan'], info['plan']]);
-      final planMap = rawPlan is Map
-          ? Map<String, dynamic>.from(rawPlan)
-          : const <String, dynamic>{};
       final freeFlag = _firstNonNull([
-        subscription['is_free'], info['is_free'],
+        subscription['is_free'], subscription['isFree'],
+        info['is_free'], info['isFree'],
         subscription['free'], info['free'],
-        planMap['is_free'], planMap['free'], planMap['plan_type'], planMap['type'],
+        planMap['is_free'], planMap['isFree'], planMap['free'],
+      ]);
+      final planType = _firstNonNull([
+        subscription['plan_type'], info['plan_type'],
+        subscription['type'], info['type'],
+        planMap['plan_type'], planMap['type'], planMap['level'],
+      ]);
+      final planId = _firstNonNull([
+        subscription['plan_id'], info['plan_id'], planMap['id'],
       ]);
       final isFreePlan = _boolean(freeFlag) ??
-          (RegExp(r'免费|free', caseSensitive: false).hasMatch(planName)
+          _textualFreePlanFlag(planType) ??
+          (planId is num && planId == 0 ? true : null) ??
+          (RegExp(r'免费|free|trial', caseSensitive: false).hasMatch(planName)
               ? true
-              : RegExp(r'标准|付费|premium|standard|paid', caseSensitive: false)
-                    .hasMatch(planName)
+              : RegExp(r'轻量|标准|大流量|付费|premium|standard|paid|lite|light|large',
+                      caseSensitive: false)
+                  .hasMatch(planName)
               ? false
               : null);
       final expire = _integer(
@@ -363,6 +401,15 @@ class ShanhaiPanelApi {
     if (plan is String && plan.trim().isNotEmpty) return plan.trim();
     if (plan is num) return '套餐 ID ${plan.toInt()}';
     return '未提供套餐名称';
+  }
+
+  static bool? _textualFreePlanFlag(dynamic value) {
+    if (value is! String) return null;
+    final normalized = value.trim().toLowerCase();
+    if (RegExp(r'free|免费|trial|试用').hasMatch(normalized)) return true;
+    if (RegExp(r'paid|premium|standard|lite|light|large|标准|轻量|大流量|付费')
+        .hasMatch(normalized)) return false;
+    return null;
   }
 
   static bool? _boolean(dynamic value) {
@@ -567,11 +614,7 @@ class ShanhaiAccountNotifier extends Notifier<ShanhaiAccountState> {
               .read(profilesActionProvider.notifier)
               .importProfileFromLinkSilently(
                 link,
-                label: account.isFreePlan == true ||
-                        RegExp(r'免费|free', caseSensitive: false)
-                            .hasMatch(account.planName)
-                    ? '山海免费版'
-                    : '山海标准版',
+                label: account.subscriptionLabel,
               );
           state = ShanhaiAccountState(
             hasStoredAuth: true,
