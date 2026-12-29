@@ -53,7 +53,7 @@ class ShanhaiAccount {
   const ShanhaiAccount({
     required this.email,
     required this.planName,
-    required this.isFreePlan,
+    this.isFreePlan,
     required this.expire,
     required this.upload,
     required this.download,
