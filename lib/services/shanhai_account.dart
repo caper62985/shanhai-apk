@@ -298,7 +298,8 @@ class ShanhaiPanelApi {
         info['plan'],
         subscription['plan_id'],
         info['plan_id'],
-      ]);
+      ].where((value) => value != null &&
+          (value is! String || value.trim().isNotEmpty)));
       final planName = _planName(plan);
       final freeFlag = _firstNonNull([
         subscription['is_free'], subscription['isFree'],
