@@ -53,7 +53,7 @@ Widget _page(
             children: [
               ClipPath(
                 clipper: ShapeBorderClipper(shape: AppShape.sm),
-                child: Image.asset(
+                child: SvgPicture.asset(
                   'assets/images/yunji-logo.svg',
                   width: 42,
                   height: 42,
