@@ -94,8 +94,12 @@ jobs:
           set -euo pipefail
           base_build_number=$(awk -F'+' '/^version: / {print $2}' pubspec.yaml)
           test "$base_build_number" = "2026130417"
+          build_number=$((2027000000 + GITHUB_RUN_NUMBER))
+          version_name="2026.12.30.${GITHUB_RUN_NUMBER}"
+          echo "YUNJI_BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
+          echo "YUNJI_VERSION_NAME=$version_name" >> "$GITHUB_ENV"
           flutter build apk --release --split-per-abi --target-platform android-arm64 \
-            --build-name 2026.12.25.1 --build-number "$base_build_number" \
+            --build-name "$version_name" --build-number "$build_number" \
             --dart-define-from-file=env.json --dart-define=DEVELOPER=false
       - name: Verify package metadata, ARM64 libraries, and TSNet
         shell: bash
@@ -103,16 +107,19 @@ jobs:
           set -euo pipefail
           base_build_number=$(awk -F'+' '/^version: / {print $2}' pubspec.yaml)
           test "$base_build_number" = "2026130417"
+          build_number=$((2027000000 + GITHUB_RUN_NUMBER))
+          version_name="2026.12.30.${GITHUB_RUN_NUMBER}"
           apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           test -s "$apk"
-          python3 - "$apk" "$base_build_number" <<'PY'
+          python3 - "$apk" "$build_number" "$version_name" <<'PY'
           import os
           import subprocess
           import sys
           import zipfile
 
           apk = sys.argv[1]
-          base_build_number = int(sys.argv[2])
+          build_number = int(sys.argv[2])
+          version_name = sys.argv[3]
           with zipfile.ZipFile(apk) as archive:
               names = set(archive.namelist())
               expected = {
@@ -140,11 +147,11 @@ jobs:
           output = subprocess.check_output([aapt, 'dump', 'badging', apk], text=True)
           package = next((line for line in output.splitlines() if line.startswith('package: ')), '')
           # Flutter adds ABI_VERSION * 1000 to split APKs; arm64-v8a uses ABI_VERSION 2.
-          arm64_version_code = base_build_number + 2_000
+          arm64_version_code = build_number + 2_000
           expected_prefix = (
               "package: name='ci.xyz.shanhai.app' "
               f"versionCode='{arm64_version_code}' "
-              "versionName='2026.12.25.1'"
+              f"versionName='{version_name}'"
           )
           if not package.startswith(expected_prefix):
               raise SystemExit(f'Unexpected package/version metadata: {package}')
@@ -154,14 +161,14 @@ jobs:
             echo '# 0417 Tailscale Android rebuild: PASS'
             echo
             echo '- Build: ARM64 release APK compiled successfully.'
-            echo "- Package/version: ci.xyz.shanhai.app, 2026.12.25.1 (pubspec build number ${base_build_number}; ARM64 split code $((base_build_number + 2000)))."
+            echo "- Package/version: ci.xyz.shanhai.app, ${version_name} (Actions build number ${GITHUB_RUN_NUMBER}; Android build number ${build_number}; ARM64 split code $((build_number + 2000)))."
             echo '- Native libraries: Concord core, JNI bridge, and `libconcord_tsnet.so` verified.'
             echo '- Distribution: test-only Actions artifact (24-hour retention); no update-source upload or Release.'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload temporary test APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: shanhai-0417-tailscale-arm64-test-apk
+          name: yunji-724120-android-arm64-run-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           if-no-files-found: error
           retention-days: 1
