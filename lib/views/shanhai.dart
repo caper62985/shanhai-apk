@@ -43,6 +43,11 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
     setState(() => _formError = null);
     await ref.read(shanhaiAccountProvider.notifier).login(email, password);
     _passwordController.clear();
+    if (!mounted) return;
+    final state = ref.read(shanhaiAccountProvider);
+    if (state.account != null && state.error == null) {
+      Navigator.of(context).pop(true);
+    }
   }
 
   Widget _row(String title, String value) => Padding(
