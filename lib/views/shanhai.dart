@@ -46,7 +46,7 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
     if (!mounted) return;
     final state = ref.read(shanhaiAccountProvider);
     if (state.account != null && state.error == null) {
-      Navigator.of(context).pop(true);
+      if (Navigator.of(context).canPop()) Navigator.of(context).pop(true);
     }
   }
 
@@ -248,7 +248,7 @@ class _ShanhaiViewState extends ConsumerState<ShanhaiView> {
   Widget build(BuildContext context) {
     final state = ref.watch(shanhaiAccountProvider);
     return Scaffold(
-      title: '云际会员中心',
+      title: '云际账号登录',
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
