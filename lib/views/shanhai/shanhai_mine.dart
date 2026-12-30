@@ -282,16 +282,27 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
   );
 
   Future<void> _openMemberCenter() async {
-    final loggedIn = await Navigator.of(context).push<bool>(
-      PageRouteBuilder<bool>(
+    await Navigator.of(context).push<void>(
+      PageRouteBuilder<void>(
         pageBuilder: (_, __, ___) => const ShanhaiMemberWebView(),
       ),
     );
+  }
+
+  Future<void> _syncSubscription() async {
+    final notifier = ref.read(shanhaiAccountProvider.notifier);
+    final accountState = ref.read(shanhaiAccountProvider);
+    if (accountState.hasStoredAuth) {
+      await notifier.refresh();
+      return;
+    }
+    final loggedIn = await Navigator.of(context).push<bool>(
+      PageRouteBuilder<bool>(
+        pageBuilder: (_, __, ___) => const account_view.ShanhaiView(),
+      ),
+    );
     if (!mounted || loggedIn != true) return;
-    // The bridge validates and imports once before closing the WebView.
-    // Refresh once on return so account/traffic/plan and subscription state
-    // are current on the My Subscription page.
-    await ref.read(shanhaiAccountProvider.notifier).refresh();
+    // Native login saves auth_data and imports the returned subscribe_url.
   }
 
   Widget _accountCard() {
@@ -382,7 +393,35 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
     final profiles = ref.watch(profilesProvider);
     final currentId = ref.watch(currentProfileIdProvider);
     return _page(context, [
-      _title(context, '我的订阅', '登录云际会员中心后，套餐与订阅将自动同步'),
+      _title(context, '我的订阅', '通过云际原生账号登录同步订阅配置'),
+      _box(
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: ref.watch(shanhaiAccountProvider).loading
+                ? null
+                : _syncSubscription,
+            icon: ref.watch(shanhaiAccountProvider).loading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: ActivityIndicator(size: 18),
+                  )
+                : const GlyphIcon(AppGlyphs.refresh, fill: 1),
+            label: const Text('同步订阅'),
+          ),
+        ),
+      ),
+      if (ref.watch(shanhaiAccountProvider).subscriptionImportStatus != null)
+        Text(
+          ref.watch(shanhaiAccountProvider).subscriptionImportStatus!,
+          style: _t(context, 12, _sub),
+        ),
+      if (ref.watch(shanhaiAccountProvider).error != null)
+        Text(
+          ref.watch(shanhaiAccountProvider).error!,
+          style: _t(context, 12, const Color(0xFFB3261E)),
+        ),
       _subscriptionSummary(currentId),
       for (final profile in profiles) _profileCard(profile, currentId),
       _pendingSwitchCard(currentId),
