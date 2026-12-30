@@ -50,8 +50,8 @@ jobs:
               return m ? Number(m[1]) : 0;
             }));
             if (context.eventName === 'workflow_dispatch') {
-              tag = '\${{ inputs.release_version }}';
-              versionCode = '\${{ inputs.version_code }}';
+              tag = '${{ inputs.release_version }}';
+              versionCode = '${{ inputs.version_code }}';
               if (!semver.test(tag)) throw new Error('Use a version tag such as v1.0.0');
               if (!/^\d+$/.test(versionCode) || Number(versionCode) <= latestCode) throw new Error('versionCode must be numeric and greater than the previous release (' + latestCode + ').');
               const requested = tag.match(semver).slice(1).map(Number);
@@ -151,9 +151,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          release_tag="\${{ steps.release_tag.outputs.tag }}"
-          build_number="\${{ steps.release_tag.outputs.version_code }}"
-          version_name="\${release_tag#v}"
+          release_tag="${{ steps.release_tag.outputs.tag }}"
+          build_number="${{ steps.release_tag.outputs.version_code }}"
+          version_name="${release_tag#v}"
           if [[ -z "$release_tag" || -z "$build_number" || ! "$version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::This run is not a versioned release. Use Run workflow with a version tag and versionCode."
             exit 1
