@@ -51,13 +51,14 @@ Widget _page(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
           child: Row(
             children: [
-              ClipPath(
-                clipper: ShapeBorderClipper(shape: AppShape.sm),
-                child: SvgPicture.asset(
-                  'assets/images/yunji-logo.svg',
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.asset(
+                  'assets/images/yunji-brand.jpg',
                   width: 42,
                   height: 42,
                   fit: BoxFit.cover,
+                  filterQuality: FilterQuality.high,
                 ),
               ),
               const SizedBox(width: 12),

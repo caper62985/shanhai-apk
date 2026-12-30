@@ -137,9 +137,9 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
       await ref.read(proxiesActionProvider.notifier).delayTest(
         nodes,
         testUrl,
-        true,
+        false,
       );
-      if (mounted) _showNotice(context, '测速完成，节点可用性和入口 TCP 延迟已更新');
+      if (mounted) _showNotice(context, '测速完成，节点延迟已更新');
     } catch (error) {
       if (mounted) _showNotice(context, '测速失败：${error.toString()}');
     } finally {
@@ -274,7 +274,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
       await action.delayTest(
         testable,
         nestedGroup?.testUrl ?? group.testUrl,
-        true,
+        false,
       );
       if (!mounted) return false;
       ShanhaiProbeResult? probeOf(Proxy proxy) {
@@ -429,7 +429,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
         .where((proxy) => isPaid || !_isHomeProxy(proxy))
         .toList();
     // Paid plans always expose the four supported country choices.
-    final availableRegions = List<(String, String, String)>.of(_regions);
+    final availableRegions = List<(String, String, String)>.of(_paidNodeRegions);
     return _ShanhaiNodeCandidates(
       groups: groups,
       group: group,
@@ -531,7 +531,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
               .delayTest(
                 speedTestNodes,
                 candidates.group.testUrl,
-                true,
+                false,
               ),
         );
       });
@@ -556,7 +556,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   ) {
     if (!isPaid) return const [];
     final cards = <Widget>[];
-    for (final region in _regions) {
+    for (final region in _paidNodeRegions) {
       final card = _buildRegionCard(region, candidates, selection, isPaid);
       if (card != null) cards.add(card);
     }
@@ -723,7 +723,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   ) {
     final choices = <(String, String)>[
       if (isPaid)
-        for (final region in _regions) (region.$1, region.$2),
+        for (final region in _paidNodeRegions) (region.$1, region.$2),
     ];
     final selected = ref.watch(_shanhaiHomeRegionProvider) ?? selection.selectedRegion?.$2;
     return _box(
@@ -882,7 +882,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   ) => [
     Text('选节点', style: _t(context, 22, _ink, true)),
     Text(
-      selection.coreReady ? '节点测速使用直连 TCP 建连，不经过代理；超时5秒并自动重试一次' : '请先启动核心，才能测试节点延迟',
+      selection.coreReady ? '逐个通过核心测试节点连通性与延迟；测速期间保持 VPN 连接' : '请先启动核心，才能测试节点延迟',
       style: _t(context, 12, _sub),
     ),
     const SizedBox(height: 14),

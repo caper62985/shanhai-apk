@@ -2,6 +2,23 @@ part of 'shanhai.dart';
 
 const _ruleRegions = [..._regions, ('🇹🇼', '中国台湾', r'台湾|🇹🇼|\bTW|Taiwan')];
 
+ 
+// Paid node selection exposes the original four regions plus two
+// residential-only regions.
+const _paidNodeRegions = [
+  ..._regions,
+  (
+    '🇯🇵',
+    '日本家宽',
+    r'(?=.*(?:日本|🇯🇵|\\bJP|Japan))(?=.*(?:家宽|家用|住宅|residential))',
+  ),
+  (
+    '🇰🇷',
+    '韩国家宽',
+    r'(?=.*(?:韩国|韓國|🇰🇷|\\bKR\\b|Korea|South\\s*Korea|Seoul|首尔|首爾))(?=.*(?:家宽|家用|住宅|residential))',
+  ),
+];
+
 // Existing sort order keeps the main regions together, then Korea and Taiwan.
 int _nodeRegionRank(Proxy proxy) {
   final index = _nodeRegions.indexWhere(
