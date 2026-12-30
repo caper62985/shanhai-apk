@@ -28,6 +28,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) }}
     name: Build and verify Yunji ARM64 APK
     runs-on: ubuntu-latest
     timeout-minutes: 180
