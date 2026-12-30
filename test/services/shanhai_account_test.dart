@@ -377,7 +377,7 @@ void main() {
     },
   );
 
-  testWidgets('website login UI shows real account details and import status', (
+  testWidgets('native login saves auth_data and imports subscription', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -396,7 +396,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('网站账号登录'), findsOneWidget);
+    expect(find.text('云际账号登录'), findsOneWidget);
     await tester.enterText(
       find.byType(TextField).first,
       'member@example.com',
@@ -411,8 +411,9 @@ void main() {
     expect(repository.loginEmail, 'member@example.com');
     expect(repository.loginPassword, 'temporary-password');
     expect(storage.value, 'Bearer fake-session-token');
-    expect(find.text('标准版'), findsOneWidget);
-    expect(find.text('订阅已同步。'), findsOneWidget);
-    expect(find.text('月付'), findsNothing);
+    expect(profilesAction.attempted, [
+      'https://panel.example/subscription?token=secret',
+    ]);
+    expect(find.text('云际账号登录'), findsNothing);
   });
 }
