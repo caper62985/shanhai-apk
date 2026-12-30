@@ -10,12 +10,12 @@ const _paidNodeRegions = [
   (
     '🇯🇵',
     '日本家宽',
-    r'(?=.*(?:日本|🇯🇵|\\bJP|Japan))(?=.*(?:家宽|家用|住宅|residential))',
+    r'(?=.*(?:日本|🇯🇵|\bJP|Japan))(?=.*(?:家宽|家用|住宅|residential))',
   ),
   (
     '🇰🇷',
     '韩国家宽',
-    r'(?=.*(?:韩国|韓國|🇰🇷|\\bKR\\b|Korea|South\\s*Korea|Seoul|首尔|首爾))(?=.*(?:家宽|家用|住宅|residential))',
+    r'(?=.*(?:韩国|韓國|🇰🇷|\bKR\b|Korea|South\s*Korea|Seoul|首尔|首爾))(?=.*(?:家宽|家用|住宅|residential))',
   ),
 ];
 
@@ -30,7 +30,7 @@ int _nodeRegionRank(Proxy proxy) {
 String _nodeDisplayName(String name, String? regionFlag) {
   if (regionFlag == null) return name;
   return name.replaceFirst(
-    RegExp('^(?:${RegExp.escape(regionFlag)}\\s*)+'),
+    RegExp('^(?:${RegExp.escape(regionFlag)}\s*)+'),
     '',
   );
 }
