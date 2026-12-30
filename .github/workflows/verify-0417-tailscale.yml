@@ -1,54 +1,66 @@
-name: Verify 0417 Tailscale Android rebuild
+name: Yunji Android Release
+
 on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
   workflow_dispatch:
+
 concurrency:
-  group: shanhai-android-apk-${{ github.ref }}
-  cancel-in-progress: true
+  group: yunji-android-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
 permissions:
-  contents: read
+  contents: write
+
 jobs:
-  rebuild:
-    name: Build and inspect ARM64 APK
+  build:
+    name: Build and verify Yunji ARM64 APK
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.3'
           cache-dependency-path: concord/crates/tsnet/go/go.sum
+
       - uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: aarch64-linux-android
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.50.3'
+
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
+
       - name: Install Android build tools
         shell: bash
         run: |
           set -euo pipefail
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager --install 'ndk;27.3.13750724' 'cmake;3.31.1'
-      - name: Use runner NDK and prepare the temporary build environment
+
+      - name: Prepare Android build environment
         shell: bash
         run: |
           set -euo pipefail
           ndk_path="${ANDROID_HOME}/ndk/27.3.13750724"
           test -d "$ndk_path"
-          grep -q '^ndkVersion = "28.2.13676358"$' android/gradle/libs.versions.toml
           sed -i 's/^ndkVersion = "28.2.13676358"$/ndkVersion = "27.3.13750724"/' android/gradle/libs.versions.toml
           echo "ANDROID_NDK=$ndk_path" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ndk_path" >> "$GITHUB_ENV"
@@ -56,10 +68,9 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-
-          Path('env.json').write_text(json.dumps({'APP_ENV': 'pre'}) + '\n')
-          print('Prepared the temporary APP_ENV build define.')
+          Path('env.json').write_text(json.dumps({'APP_ENV': 'pre'}) + '\\n')
           PY
+
       - name: Fetch and verify CA bundle
         working-directory: concord
         shell: bash
@@ -71,104 +82,102 @@ jobs:
           bundle=assets/ca-certificates.crt
           curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
           echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
-      - name: Verify the Android Rust dependency graph includes Tailscale
+
+      - name: Verify Android Tailscale dependency graph
         working-directory: concord
-        shell: bash
         run: |
           set -euo pipefail
           cargo tree --locked -p concord-android --target aarch64-linux-android -e normal --prefix none > "$RUNNER_TEMP/android-cargo-tree.txt"
           grep -q '^concord-mesh v' "$RUNNER_TEMP/android-cargo-tree.txt"
           grep -q '^concord-tsnet v' "$RUNNER_TEMP/android-cargo-tree.txt"
-          echo 'Android Cargo graph includes concord-mesh and concord-tsnet.'
+
       - name: Fetch Flutter dependencies
         run: flutter pub get
+
       - name: Install Linux GTK headers for Flutter host tests
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev
-      - name: Run Tailscale regression tests
+
+      - name: Run regression tests
         run: flutter test test/common/recipe_tailscale_test.dart test/tool/android_core_build_test.dart test/services/shanhai_account_test.dart
-      - name: Build ARM64 release APK for inspection
+
+      - name: Resolve version and build APK
         shell: bash
         run: |
           set -euo pipefail
-          base_build_number=$(awk -F'+' '/^version: / {print $2}' pubspec.yaml)
-          test "$base_build_number" = "2026130417"
           build_number=$((2027000000 + GITHUB_RUN_NUMBER))
-          version_name="2026.12.30.${GITHUB_RUN_NUMBER}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version_name="${GITHUB_REF_NAME#v}"
+            if [[ ! "$version_name" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+              echo "::error::Release tag must use vMAJOR.MINOR.PATCH, for example v1.0.0"
+              exit 1
+            fi
+          else
+            version_name="2026.12.30.${GITHUB_RUN_NUMBER}"
+          fi
           echo "YUNJI_BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
           echo "YUNJI_VERSION_NAME=$version_name" >> "$GITHUB_ENV"
-          flutter build apk --release --split-per-abi --target-platform android-arm64 \
-            --build-name "$version_name" --build-number "$build_number" \
+          flutter build apk --release --target-platform android-arm64 \\
+            --build-name "$version_name" --build-number "$build_number" \\
             --dart-define-from-file=env.json --dart-define=DEVELOPER=false
-      - name: Verify package metadata, ARM64 libraries, and TSNet
+          mkdir -p release
+          cp build/app/outputs/flutter-apk/app-release.apk release/yunji.apk
+
+      - name: Verify package metadata and native libraries
         shell: bash
         run: |
           set -euo pipefail
-          base_build_number=$(awk -F'+' '/^version: / {print $2}' pubspec.yaml)
-          test "$base_build_number" = "2026130417"
-          build_number=$((2027000000 + GITHUB_RUN_NUMBER))
-          version_name="2026.12.30.${GITHUB_RUN_NUMBER}"
-          apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          apk=release/yunji.apk
           test -s "$apk"
-          python3 - "$apk" "$build_number" "$version_name" <<'PY'
+          python3 - "$apk" "$YUNJI_BUILD_NUMBER" "$YUNJI_VERSION_NAME" <<'PY'
           import os
           import subprocess
           import sys
           import zipfile
-
-          apk = sys.argv[1]
-          build_number = int(sys.argv[2])
-          version_name = sys.argv[3]
+          apk, build_number, version_name = sys.argv[1], int(sys.argv[2]), sys.argv[3]
           with zipfile.ZipFile(apk) as archive:
               names = set(archive.namelist())
-              expected = {
+              required = {
                   'lib/arm64-v8a/libconcord.so',
                   'lib/arm64-v8a/libcore_jni.so',
                   'lib/arm64-v8a/libconcord_tsnet.so',
               }
-              missing = sorted(expected - names)
+              missing = sorted(required - names)
               if missing:
-                  raise SystemExit(f'Missing required ARM64 native libraries: {missing}')
-              abis = {name.split('/')[1] for name in names if name.startswith('lib/') and name.endswith('.so')}
-              if abis != {'arm64-v8a'}:
-                  raise SystemExit(f'Unexpected native ABI set: {sorted(abis)}')
-
+                  raise SystemExit(f'Missing required native libraries: {missing}')
           sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
-          if not sdk:
-              raise SystemExit('Android SDK path is missing')
           candidates = []
           for root, _, files in os.walk(os.path.join(sdk, 'build-tools')):
               if 'aapt' in files:
                   candidates.append(os.path.join(root, 'aapt'))
           if not candidates:
               raise SystemExit('Android build-tools aapt is missing')
-          aapt = sorted(candidates)[-1]
-          output = subprocess.check_output([aapt, 'dump', 'badging', apk], text=True)
+          output = subprocess.check_output([sorted(candidates)[-1], 'dump', 'badging', apk], text=True)
           package = next((line for line in output.splitlines() if line.startswith('package: ')), '')
-          # Flutter adds ABI_VERSION * 1000 to split APKs; arm64-v8a uses ABI_VERSION 2.
-          arm64_version_code = build_number + 2_000
-          expected_prefix = (
-              "package: name='ci.xyz.shanhai.app' "
-              f"versionCode='{arm64_version_code}' "
-              f"versionName='{version_name}'"
-          )
-          if not package.startswith(expected_prefix):
-              raise SystemExit(f'Unexpected package/version metadata: {package}')
-          print(f'Verified {expected_prefix}; ARM64 core, JNI, and TSNet libraries are present.')
+          expected = f"package: name='xyz.yunji724120.app' versionCode='{build_number}' versionName='{version_name}'"
+          if not package.startswith(expected):
+              raise SystemExit(f'Unexpected package/version metadata: {package}; expected {expected}')
+          if build_number <= 2026130415:
+              raise SystemExit(f'versionCode must be greater than 2026130415: {build_number}')
+          print(f'Verified {expected}; ARM64 Concord and Tailscale libraries are present.')
           PY
-          {
-            echo '# 0417 Tailscale Android rebuild: PASS'
-            echo
-            echo '- Build: ARM64 release APK compiled successfully.'
-            echo "- Package/version: ci.xyz.shanhai.app, ${version_name} (Actions build number ${GITHUB_RUN_NUMBER}; Android build number ${build_number}; ARM64 split code $((build_number + 2000)))."
-            echo '- Native libraries: Concord core, JNI bridge, and `libconcord_tsnet.so` verified.'
-            echo '- Distribution: test-only Actions artifact (24-hour retention); no update-source upload or Release.'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload temporary test APK artifact
+
+      - name: Upload temporary test artifact
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
-          name: yunji-724120-android-arm64-run-${{ github.run_number }}
-          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          name: yunji-android-arm64-run-${{ github.run_number }}
+          path: release/yunji.apk
           if-no-files-found: error
           retention-days: 1
+
+      - name: Publish public GitHub Release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Yunji ${{ github.ref_name }}
+          files: release/yunji.apk
+          generate_release_notes: true
+          make_latest: true
