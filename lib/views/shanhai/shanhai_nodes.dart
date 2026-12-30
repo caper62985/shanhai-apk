@@ -24,22 +24,21 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
 
   Future<void> _refreshSubscription() async {
     if (_refreshingSubscription) return;
-    final profile = ref.read(currentProfileProvider);
-    if (profile == null || profile.url.trim().isEmpty) return;
     setState(() => _refreshingSubscription = true);
     try {
-      await globalState.safeRun(() async {
-        final account = ref.read(shanhaiAccountProvider);
-        if (account.hasStoredAuth) {
-          await ref.read(shanhaiAccountProvider.notifier).refresh();
-          final refreshed = ref.read(shanhaiAccountProvider);
-          if (refreshed.error == null &&
-              refreshed.subscriptionImportStatus == '订阅已同步。') {
-            return;
-          }
-        }
-        await ref.read(profilesActionProvider.notifier).updateProfile(profile);
-      }, silence: false);
+      final notifier = ref.read(shanhaiAccountProvider.notifier);
+      final accountState = ref.read(shanhaiAccountProvider);
+      if (accountState.hasStoredAuth) {
+        await notifier.refresh();
+      } else {
+        final loggedIn = await Navigator.of(context).push<bool>(
+          PageRouteBuilder<bool>(
+            pageBuilder: (_, __, ___) => const account_view.ShanhaiView(),
+          ),
+        );
+        if (!mounted || loggedIn != true) return;
+        // Native login saves auth_data and imports subscribe_url automatically.
+      }
     } finally {
       if (mounted) setState(() => _refreshingSubscription = false);
     }
@@ -148,7 +147,7 @@ class _ShanhaiNodesState extends ConsumerState<ShanhaiNodes> {
   }
 
   Widget _toolbar(Profile? profile, {VoidCallback? onRetest, bool testing = false}) {
-    final canRefresh = profile?.url.trim().isNotEmpty ?? false;
+    const canRefresh = true;
     return SizedBox(
       width: 224,
       child: Column(
