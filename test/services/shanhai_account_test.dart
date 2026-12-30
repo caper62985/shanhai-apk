@@ -142,6 +142,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Shanhai panel API', () {
+    test('uses the Yunji panel API base URL', () {
+      expect(
+        shanhaiPanelApiBaseUrl,
+        'https://panel.724120.xyz/api/v1/',
+      );
+    });
+
     test(
       'logs in, stores only returned auth_data, and uses it unchanged',
       () async {
@@ -398,7 +405,7 @@ void main() {
       find.byType(TextField).last,
       'temporary-password',
     );
-    await tester.tap(find.widgetWithText(FilledButton, '登录并导入订阅'));
+    await tester.tap(find.widgetWithText(FilledButton, '登录并同步订阅'));
     await tester.pumpAndSettle();
 
     expect(repository.loginEmail, 'member@example.com');
