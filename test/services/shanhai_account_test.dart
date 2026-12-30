@@ -396,7 +396,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('云际账号登录'), findsOneWidget);
+    expect(find.text('网站账号登录'), findsOneWidget);
     await tester.enterText(
       find.byType(TextField).first,
       'member@example.com',
@@ -414,6 +414,7 @@ void main() {
     expect(profilesAction.attempted, [
       'https://panel.example/subscription?token=secret',
     ]);
-    expect(find.text('云际账号登录'), findsNothing);
+    expect(find.text('云际标准版'), findsOneWidget);
+    expect(find.text('订阅已同步。'), findsOneWidget);
   });
 }
