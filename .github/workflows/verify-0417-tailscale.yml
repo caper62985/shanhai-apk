@@ -68,8 +68,8 @@ jobs:
               // The first release already exists. Main-branch builds must still
               // resolve a fresh, monotonically increasing release instead of
               // reaching the APK step with empty tag/versionCode outputs.
-              tag = 'v1.0.9';
-              versionCode = '2027010110';
+              tag = 'v1.1.0';
+              versionCode = '2027010111';
               if (releases.data.some(item => item.tag_name === tag)) {
                 throw new Error('Release tag ' + tag + ' already exists; choose the next version.');
               }
