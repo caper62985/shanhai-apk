@@ -1578,7 +1578,7 @@
   "stopDownload": "Stop",
   "updateInstallFailed": "The update could not be installed. You can download it from the release page instead.",
   "updateInstallPermissionRequired": "Permission needed",
-  "updateInstallPermissionDesc": "Yunji does not have permission to install apps yet, so Android will block this update. Open system settings, allow Yunji to install unknown apps, then return to install the update."Install unknown apps\" for Yunji in system settings, then come back and install the update.",
+  "updateInstallPermissionDesc": "Yunji does not have permission to install apps yet, so Android will block this update. Open system settings and allow Yunji to install unknown apps, then return to install the update.",
   "updateNotVerified": "The downloaded update could not be verified.",
   "updateRestartTip": "Yunji closes to install the update and opens again when it is done.",
   "updateDownloadFailed": "The update could not be downloaded.",
