@@ -64,9 +64,18 @@ jobs:
                 if (!newer) throw new Error('Release tag must be greater than the latest existing version.');
               }
               await github.rest.git.createRef({ owner: context.repo.owner, repo: context.repo.repo, ref: 'refs/tags/' + tag, sha: context.sha });
-            } else if (context.eventName === 'push' && context.ref === 'refs/heads/main' && releases.data.length === 0) {
-              tag = 'v1.0.0';
-              versionCode = '2027010101';
+            } else if (context.eventName === 'push' && context.ref === 'refs/heads/main') {
+              // The first release already exists. Main-branch builds must still
+              // resolve a fresh, monotonically increasing release instead of
+              // reaching the APK step with empty tag/versionCode outputs.
+              tag = 'v1.0.8';
+              versionCode = '2027010109';
+              if (releases.data.some(item => item.tag_name === tag)) {
+                throw new Error('Release tag ' + tag + ' already exists; choose the next version.');
+              }
+              if (latestCode >= Number(versionCode)) {
+                throw new Error('versionCode must exceed the latest published versionCode (' + latestCode + ').');
+              }
               await github.rest.git.createRef({ owner: context.repo.owner, repo: context.repo.repo, ref: 'refs/tags/' + tag, sha: context.sha });
             }
             core.setOutput('tag', tag);
