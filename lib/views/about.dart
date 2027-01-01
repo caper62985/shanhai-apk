@@ -47,8 +47,10 @@ class AboutView extends ConsumerWidget {
       final downloadUrl = data['downloadUrl']?.toString() ?? '';
       final sha256 = data['sha256']?.toString() ?? '';
       final currentBuild = int.tryParse(globalState.packageInfo.buildNumber) ?? 0;
+      final parsedDownloadUrl = Uri.tryParse(downloadUrl);
       if (versionCode == null || versionName.isEmpty ||
-          !Uri.tryParse(downloadUrl)!.hasScheme || sha256.isEmpty) {
+          parsedDownloadUrl == null ||
+          (parsedDownloadUrl.scheme != 'https') || sha256.isEmpty) {
         throw const FormatException('更新清单字段不完整');
       }
       if (versionCode <= currentBuild) {
@@ -77,7 +79,7 @@ class AboutView extends ConsumerWidget {
         ),
       );
       if (confirmed == true) {
-        await launchUrl(Uri.parse(downloadUrl), mode: LaunchMode.externalApplication);
+        await launchUrl(parsedDownloadUrl, mode: LaunchMode.externalApplication);
       }
     } catch (error) {
       if (context.mounted) {
