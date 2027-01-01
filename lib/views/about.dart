@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -15,11 +19,70 @@ class AboutView extends ConsumerWidget {
   const AboutView({super.key});
 
   Future<void> _checkUpdate(BuildContext context, WidgetRef ref) async {
-    final outcome = await ref
-        .read(updateActionProvider.notifier)
-        .checkUpdate(user: true);
-    if (outcome == UpdateCheckOutcome.downloading && context.mounted) {
-      showLiveStatus(context, watchUpdateStatuses);
+    const manifests = <String, String>{
+      'android': 'https://724120.xyz/yunji/update-android.json',
+      'macos': 'https://724120.xyz/yunji/update-mac.json',
+      'windows': 'https://724120.xyz/yunji/update-windows.json',
+    };
+    final platform = Platform.isAndroid
+        ? 'android'
+        : Platform.isMacOS
+        ? 'macos'
+        : Platform.isWindows
+        ? 'windows'
+        : null;
+    if (platform == null) {
+      dialogs.showBanner('当前平台暂不支持官网更新检查。', level: BannerLevel.warning);
+      return;
+    }
+    try {
+      final response = await Dio().get<Map<String, dynamic>>(
+        manifests[platform]!,
+        options: Options(responseType: ResponseType.json),
+      );
+      final data = response.data;
+      if (data == null) throw const FormatException('更新清单为空');
+      final versionCode = int.tryParse(data['versionCode'].toString());
+      final versionName = data['versionName']?.toString() ?? '';
+      final downloadUrl = data['downloadUrl']?.toString() ?? '';
+      final sha256 = data['sha256']?.toString() ?? '';
+      final currentBuild = int.tryParse(globalState.packageInfo.buildNumber) ?? 0;
+      if (versionCode == null || versionName.isEmpty ||
+          !Uri.tryParse(downloadUrl)!.hasScheme || sha256.isEmpty) {
+        throw const FormatException('更新清单字段不完整');
+      }
+      if (versionCode <= currentBuild) {
+        if (context.mounted) {
+          dialogs.showBanner('当前已是最新版本（${globalState.packageInfo.version}）。',
+              level: BannerLevel.success);
+        }
+        return;
+      }
+      if (!context.mounted) return;
+      final confirmed = await showFloatingDialog<bool>(
+        context: context,
+        child: AlertDialog(
+          title: '发现云际新版本',
+          child: Text('版本：$versionName\\nBuild：$versionCode\\nSHA-256：$sha256'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('稍后更新'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('前往下载'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true) {
+        await launchUrl(Uri.parse(downloadUrl), mode: LaunchMode.externalApplication);
+      }
+    } catch (error) {
+      if (context.mounted) {
+        dialogs.showBanner('官网更新检查失败：$error', level: BannerLevel.error);
+      }
     }
   }
 
