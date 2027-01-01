@@ -363,10 +363,16 @@ class ShanhaiHome extends ConsumerWidget {
     ),
   );
 
+  String _formatTraffic(int bytes) {
+    const mb = 1024 * 1024;
+    const gb = 1024 * mb;
+    if (bytes < gb) return '${(bytes / mb).toStringAsFixed(2)} MB';
+    return '${(bytes / gb).toStringAsFixed(2)} GB';
+  }
+
   Widget _traffic(BuildContext context, SubscriptionInfo info) {
-    const gb = 1024 * 1024 * 1024;
-    final used = (info.upload + info.download) / gb;
-    final total = info.total / gb;
+    final usedBytes = info.upload + info.download;
+    final remainingBytes = (info.total - usedBytes).clamp(0, info.total);
     final expire = info.expire > 0
         ? DateTime.fromMillisecondsSinceEpoch(
             info.expire * 1000,
@@ -377,18 +383,20 @@ class ShanhaiHome extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '已用流量 ${used.toStringAsFixed(0)} / ${total.toStringAsFixed(0)} GB',
+            '已用流量 ${_formatTraffic(usedBytes)} / ${_formatTraffic(info.total)}',
             style: _t(context, 16, _ink, true),
           ),
           const SizedBox(height: 12),
           LinearProgressIndicator(
-            value: (used / total).clamp(0.0, 1.0),
+            value: info.total > 0
+                ? (usedBytes / info.total).clamp(0.0, 1.0)
+                : 0,
             backgroundColor: _card,
             minHeight: 10,
           ),
           const SizedBox(height: 10),
           Text(
-            '还剩 ${(total - used).clamp(0, total).toStringAsFixed(0)} GB　到期：$expire',
+            '剩余 ${_formatTraffic(remainingBytes)}　到期：$expire',
             style: _t(context, 12, _sub),
           ),
         ],
