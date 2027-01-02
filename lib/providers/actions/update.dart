@@ -299,12 +299,22 @@ class UpdateAction extends _$UpdateAction with WidgetsBindingObserver {
         null => path,
       };
       if (cancelToken.cancelError case final cancelled?) throw cancelled;
-      _state = UpdateReady(tag, ready, sourceUri: manifest.apkUrl);
-      dialogs.showBanner(
-        currentAppLocalizations.updateReadyTip,
-        level: BannerLevel.success,
-        onTap: () => unawaited(install()),
-      );
+      final download = UpdateReady(tag, ready, sourceUri: manifest.apkUrl);
+      _state = download;
+      if (apkInstaller case final android?) {
+        // Download and SHA-256 verification are complete: open Android's
+        // package installer immediately, retaining the APK if permission is needed.
+        await _installApk(android, download);
+      } else if (macosAppUpdate case final macos?) {
+        // Stage the matching architecture bundle, replace /Applications and relaunch.
+        await _installMacosUpdate(macos, download);
+      } else {
+        dialogs.showBanner(
+          currentAppLocalizations.updateReadyTip,
+          level: BannerLevel.success,
+          onTap: () => unawaited(install()),
+        );
+      }
     } catch (error) {
       _state = const UpdateIdle();
       await clearUpdateDownloads();
