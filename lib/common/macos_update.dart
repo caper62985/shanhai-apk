@@ -1,4 +1,4 @@
-import 'dart:ffi';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
@@ -141,12 +141,21 @@ class MacosAppUpdate {
       mount,
     ]);
     try {
-      final apps = Directory(
-        mount,
-      ).listSync().where((entity) => extension(entity.path) == '.app').toList();
+      final architectureFolder = Abi.current() == Abi.macosArm64
+          ? 'Apple-Silicon'
+          : 'Intel';
+      final apps = Directory(mount)
+          .listSync(recursive: true, followLinks: false)
+          .where(
+            (entity) =>
+                entity is Directory &&
+                basename(entity.path) == basename(bundle) &&
+                entity.path.split(Platform.pathSeparator).contains(architectureFolder),
+          )
+          .toList();
       if (apps.length != 1) {
         throw MacosUpdateException(
-          '${basename(dmg)} holds ${apps.length} apps, expected 1',
+          '${basename(dmg)} has ${apps.length} matching ${architectureFolder} app bundles; expected 1',
         );
       }
       await _run('ditto', [apps.single.path, staged]);
