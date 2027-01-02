@@ -261,7 +261,7 @@ void main() {
 
       final container = await startUpdate(tester, sha256: digest);
       expect(container.read(appUpdateStateProvider), isA<UpdateDownloading>());
-      await settleUntil(tester, () => shows('Update failed'));
+      await settleUntil(tester, () => shows('云际更新失败'));
       await tester.pumpAndSettle();
 
       expect(
@@ -274,35 +274,21 @@ void main() {
       await tapCancel(tester);
     });
 
-    testWidgets('opens the manifest APK URL when the file is missing', (
+    testWidgets('offers an in-app retry when the APK file is missing', (
       tester,
     ) async {
       request.releaseDio.httpClientAdapter = _ReleaseAdapter(
         asset: () => ResponseBody.fromString('', 404),
       );
 
-      final printed = <String>[];
-      final previousPrint = debugPrint;
-      debugPrint = (message, {wrapWidth}) => printed.add(message ?? '');
-      addTearDown(() => debugPrint = previousPrint);
-
       final container = await startUpdate(tester, sha256: digest);
-      await settleUntil(tester, () => launched.isNotEmpty);
-      await tester.pump();
+      await settleUntil(tester, () => shows('云际更新失败'));
+      await tester.pumpAndSettle();
 
       expect(container.read(appUpdateStateProvider), isA<UpdateIdle>());
-      expect(launched, [
-        Uri.parse('https://shanhai.xyz.ci/shanhai/shanhai.apk'),
-      ]);
-      expect(
-        printed,
-        contains(
-          '[APP] banner: The update file is not in the release. '
-          'Download it from the release page.',
-        ),
-      );
-      expect(shows('Update failed'), isFalse);
-      await tester.pump(const Duration(seconds: 10));
+      expect(launched, isEmpty);
+      expect(shows('重试下载'), isTrue);
+      await tapCancel(tester);
     });
 
     testWidgets('downloads without blocking and waits to install', (
@@ -322,7 +308,7 @@ void main() {
       final ready = container.read(appUpdateStateProvider) as UpdateReady;
       expect(ready.tag, 'v0.8.96');
       expect(File(ready.path).readAsBytesSync(), package);
-      expect(shows('Update failed'), isFalse);
+      expect(shows('云际更新失败'), isFalse);
 
       await tester.runAsync(
         container.read(updateActionProvider.notifier).discard,
@@ -349,7 +335,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(container.read(appUpdateStateProvider), isA<UpdateIdle>());
-      expect(shows('Update failed'), isFalse);
+      expect(shows('云际更新失败'), isFalse);
     });
   });
 }
