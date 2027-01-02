@@ -299,6 +299,16 @@ class _AboutHero extends StatelessWidget {
       padding: context.listInsets.page(top: infoSectionSpacing),
       child: Column(
         children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Image.asset(
+              'assets/images/icon.png',
+              width: 96,
+              height: 96,
+              fit: BoxFit.contain,
+            ),
+          ),
+          const SizedBox(height: 14),
           _DeveloperModeDetector(
             onEnterDeveloperMode: onEnterDeveloperMode,
             child: Text(
