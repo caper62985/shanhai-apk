@@ -97,11 +97,14 @@ final class UpdateManifest {
     if (body != null && body is! String) {
       throw const FormatException('Update manifest has an invalid body');
     }
+    if (digest.isEmpty) {
+      throw const FormatException('Update manifest is missing SHA-256');
+    }
     return UpdateManifest(
       versionCode: versionCode,
       versionName: versionName.trim(),
       apkUrl: apkUrl,
-      sha256: digest.isEmpty ? null : digest.toLowerCase(),
+      sha256: digest.toLowerCase(),
       body: body as String?,
     );
   }
