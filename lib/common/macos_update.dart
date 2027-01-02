@@ -149,6 +149,25 @@ class MacosAppUpdate {
       normalize(dirname(bundle)) == '/Applications' ||
       (_writable(bundle) && _writable(dirname(bundle)));
 
+  Future<String> _hardwareArchitectureFolder() async {
+    // sysctl reports the physical Mac architecture even when an Intel build
+    // is running under Rosetta on Apple Silicon.
+    try {
+      final result = await Process.run(
+        '/usr/sbin/sysctl',
+        ['-n', 'hw.optional.arm64'],
+      );
+      if (result.exitCode == 0) {
+        return result.stdout.toString().trim() == '1'
+            ? 'Apple-Silicon'
+            : 'Intel';
+      }
+    } catch (_) {
+      // Fall back to the process architecture on older or restricted systems.
+    }
+    return Abi.current() == Abi.macosArm64 ? 'Apple-Silicon' : 'Intel';
+  }
+
   Future<String> stage(String dmg, String directory) async {
     final mount = join(directory, 'mount');
     final staged = join(directory, basename(bundle));
@@ -163,9 +182,7 @@ class MacosAppUpdate {
       mount,
     ]);
     try {
-      final architectureFolder = Abi.current() == Abi.macosArm64
-          ? 'Apple-Silicon'
-          : 'Intel';
+      final architectureFolder = await _hardwareArchitectureFolder();
       final apps = Directory(mount)
           .listSync(recursive: true, followLinks: false)
           .where(
