@@ -193,18 +193,16 @@ class App extends AppIconSource {
   }) async {
     final int id;
     try {
-      id = (await methodChannel.invokeMethod<int>('enqueueDownload', {
+      id = (await methodChannel.invokeMethod<int>('enqueueDirectDownload', {
         'url': uri.toString(),
         'path': path,
-        'title': title,
-        'userAgent': browserUa,
       }))!;
     } on PlatformException catch (error) {
       commonPrint.log(
-        'System download unavailable: ${compactError(error)}',
+        'Direct APK download unavailable: ${compactError(error)}',
         logLevel: LogLevel.warning,
       );
-      throw const SystemDownloadException(null);
+      rethrow;
     }
     while (true) {
       await Future.any([
@@ -212,21 +210,36 @@ class App extends AppIconSource {
         cancelToken.whenCancel,
       ]);
       if (cancelToken.cancelError case final error?) {
+        await methodChannel.invokeMethod<void>(
+          'cancelDirectDownload',
+          {'id': id},
+        );
         throw error;
       }
       final state = await methodChannel.invokeMapMethod<String, Object?>(
-        'queryDownload',
+        'queryDirectDownload',
         {'id': id},
       );
       if (state == null) {
-        throw const SystemDownloadException(null);
+        throw PlatformException(
+          code: 'DIRECT_DOWNLOAD_LOST',
+          message: '直连下载任务已丢失',
+        );
       }
-      onReceiveProgress(state['received'] as int, state['total'] as int);
+      onReceiveProgress(
+        (state['received'] as num?)?.toInt() ?? 0,
+        (state['total'] as num?)?.toInt() ?? 0,
+      );
       switch (state['status']) {
         case _downloadSuccessful:
           return;
         case _downloadFailed:
-          throw SystemDownloadException(state['reason'] as int?);
+          throw PlatformException(
+            code: 'DIRECT_DOWNLOAD_FAILED',
+            message: state['reason']?.toString().isNotEmpty == true
+                ? state['reason'].toString()
+                : '直连下载失败',
+          );
       }
     }
   }
