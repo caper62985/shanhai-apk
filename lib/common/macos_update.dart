@@ -80,30 +80,50 @@ done
 for leftover in "$dir/.$name".old.* "$dir/.$name".new.*; do
   [ -e "$leftover" ] && rm -rf "$leftover" 2>/dev/null
 done
-if ! error=$(ditto "$staged" "$new" 2>&1); then
-  fail "$error"
-  rm -rf "$new"
-  reopen
-  exit 1
-fi
-if ! error=$(mv "$app" "$old" 2>&1); then
-  fail "$error"
-  rm -rf "$new"
-  reopen
-  exit 1
-fi
-if ! error=$(mv "$new" "$app" 2>&1); then
-  if [ -e "$app" ] || ! mv "$old" "$app" 2>/dev/null; then
-    fail "$error; the old app is at $old"
-    rmdir "$lock"
+if [ -w "$dir" ]; then
+  if ! error=$(ditto "$staged" "$new" 2>&1); then
+    fail "$error"
+    rm -rf "$new"
+    reopen
     exit 1
   fi
-  fail "$error"
-  rm -rf "$new"
-  reopen
-  exit 1
+  if ! error=$(mv "$app" "$old" 2>&1); then
+    fail "$error"
+    rm -rf "$new"
+    reopen
+    exit 1
+  fi
+  if ! error=$(mv "$new" "$app" 2>&1); then
+    if [ -e "$app" ] || ! mv "$old" "$app" 2>/dev/null; then
+      fail "$error; the old app is at $old"
+      rmdir "$lock"
+      exit 1
+    fi
+    fail "$error"
+    rm -rf "$new"
+    reopen
+    exit 1
+  fi
+  rm -rf "$old" 2>/dev/null
+else
+  # A standard /Applications install is root-owned. Ask macOS to authorize
+  # only the final replacement, while keeping the verified staged DMG in user space.
+  if ! error=$(/usr/bin/osascript - "$staged" "$new" "$app" "$old" 2>&1 <<'APPLESCRIPT'
+on run argv
+  set stagedPath to item 1 of argv
+  set newPath to item 2 of argv
+  set appPath to item 3 of argv
+  set oldPath to item 4 of argv
+  set shellScript to "if ! /usr/bin/ditto " & quoted form of stagedPath & " " & quoted form of newPath & "; then /bin/rm -rf " & quoted form of newPath & "; exit 1; fi; if ! /bin/mv " & quoted form of appPath & " " & quoted form of oldPath & "; then /bin/rm -rf " & quoted form of newPath & "; exit 1; fi; if ! /bin/mv " & quoted form of newPath & " " & quoted form of appPath & "; then /bin/mv " & quoted form of oldPath & " " & quoted form of appPath & " || true; /bin/rm -rf " & quoted form of newPath & "; exit 1; fi; /bin/rm -rf " & quoted form of oldPath & " || true"
+  do shell script "/bin/sh -c " & quoted form of shellScript with administrator privileges
+end run
+APPLESCRIPT
+  ); then
+    fail "$error"
+    reopen
+    exit 1
+  fi
 fi
-rm -rf "$old" 2>/dev/null
 reopen
 ''';
 
@@ -177,6 +197,9 @@ class MacosAppUpdate {
   /// app quits.
   @visibleForTesting
   Future<void> checkWritable() async {
+    // A root-owned /Applications bundle is handled by the administrator
+    // authorization in macosSwapScript after the app exits.
+    if (normalize(dirname(bundle)) == '/Applications') return;
     final probe = File(join(bundle, 'Contents', '.update-check'));
     await probe.writeAsString('');
     await probe.delete();
