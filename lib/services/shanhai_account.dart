@@ -131,49 +131,78 @@ class ShanhaiPanelApi {
     bool authenticationRequired = false,
   }) async {
     final dio = _dio ?? (Platform.isAndroid ? null : _fallbackDio);
-    if (dio != null) {
-      final response = await dio.request<dynamic>(
-        url,
-        data: data,
-        options: Options(
-          method: method,
-          headers: headers,
-          contentType: data == null ? null : Headers.jsonContentType,
-          responseType: ResponseType.json,
-          followRedirects: false,
-        ),
-      );
-      return response.data;
-    }
-
     Map<String, dynamic>? response;
-    try {
-      response = await _directChannel.invokeMapMethod<String, dynamic>(
-        'directHttp',
-        {
-          'url': url,
-          'method': method,
-          'headers': headers ?? <String, String>{},
-          if (data != null) 'body': jsonEncode(data),
-        },
-      );
-    } on PlatformException {
-      response = await _retryThroughRunningProxy(
-        method,
-        url,
-        data: data,
-        headers: headers,
-      );
-    } on SocketException {
-      response = await _retryThroughRunningProxy(
-        method,
-        url,
-        data: data,
-        headers: headers,
-      );
+    if (dio != null) {
+      // Desktop requests also start outside the active proxy. If the direct
+      // TLS/socket request fails, retry once through the running local proxy.
+      try {
+        final directResponse = await dio.request<dynamic>(
+          url,
+          data: data,
+          options: Options(
+            method: method,
+            headers: headers,
+            contentType: data == null ? null : Headers.jsonContentType,
+            responseType: ResponseType.json,
+            followRedirects: false,
+          ),
+        );
+        return directResponse.data;
+      } on DioException catch (error) {
+        final status = error.response?.statusCode;
+        if (status != null && status < 500) rethrow;
+        response = await _retryThroughRunningProxy(
+          method,
+          url,
+          data: data,
+          headers: headers,
+        );
+      } on SocketException {
+        response = await _retryThroughRunningProxy(
+          method,
+          url,
+          data: data,
+          headers: headers,
+        );
+      }
+    } else {
+      try {
+        response = await _directChannel.invokeMapMethod<String, dynamic>(
+          'directHttp',
+          {
+            'url': url,
+            'method': method,
+            'headers': headers ?? <String, String>{},
+            if (data != null) 'body': jsonEncode(data),
+          },
+        );
+      } on PlatformException {
+        response = await _retryThroughRunningProxy(
+          method,
+          url,
+          data: data,
+          headers: headers,
+        );
+      } on SocketException {
+        response = await _retryThroughRunningProxy(
+          method,
+          url,
+          data: data,
+          headers: headers,
+        );
+      }
+      final directStatus = (response?['statusCode'] as num?)?.toInt() ?? 0;
+      if (response == null || directStatus == 0 || directStatus >= 500) {
+        response = await _retryThroughRunningProxy(
+          method,
+          url,
+          data: data,
+          headers: headers,
+        );
+      }
     }
     if (response == null) {
-      throw const ShanhaiAccountException('直连网络请求没有返回结果。');
+      throw const ShanhaiAccountException('直连和代理请求均没有返回结果。');
     }
     final status = (response['statusCode'] as num?)?.toInt() ?? 0;
     final body = response['body']?.toString() ?? '';
@@ -252,7 +281,12 @@ class ShanhaiPanelApi {
           error.response?.statusCode == 403) {
         throw const ShanhaiAccountException('登录失败，请检查邮箱和密码。');
       }
-      throw const ShanhaiAccountException('登录失败，请检查网络后重试。');
+      final reason = error.message?.trim();
+      throw ShanhaiAccountException(
+        reason == null || reason.isEmpty
+            ? '登录请求失败（${error.type.name}），请检查网络后重试。'
+            : '登录请求失败：$reason',
+      );
     } on FormatException {
       throw const ShanhaiAccountException('登录返回数据无法识别，请稍后重试。');
     } catch (_) {
