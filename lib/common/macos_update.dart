@@ -143,9 +143,11 @@ class MacosAppUpdate {
 
   var _installing = false;
 
-  /// A standard user's `/Applications`, a mounted dmg and a translocated app
-  /// all fail this.
-  bool get canReplace => _writable(bundle) && _writable(dirname(bundle));
+  /// Standard `/Applications` installs use an administrator authorization
+  /// prompt for the final swap; other locations must be user-writable.
+  bool get canReplace =>
+      normalize(dirname(bundle)) == '/Applications' ||
+      (_writable(bundle) && _writable(dirname(bundle)));
 
   Future<String> stage(String dmg, String directory) async {
     final mount = join(directory, 'mount');
