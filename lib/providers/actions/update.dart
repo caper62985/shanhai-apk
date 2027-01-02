@@ -79,7 +79,12 @@ class UpdateAction extends _$UpdateAction {
     final user = _askedByUser;
     final tag = manifest.versionName;
     final asset = selfUpdateAsset;
-    final canInstall = asset?.os == ReleaseOs.android;
+    final canInstall = switch (asset?.os) {
+      ReleaseOs.android => true,
+      ReleaseOs.macos => macosAppUpdate?.canReplace == true,
+      ReleaseOs.windows => true,
+      _ => false,
+    };
     _state = const UpdatePrompted();
     bool? accepted;
     try {
