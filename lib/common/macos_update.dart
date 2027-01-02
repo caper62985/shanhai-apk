@@ -1,4 +1,4 @@
-import 'dart:ffi' show Abi;
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
