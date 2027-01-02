@@ -35,7 +35,7 @@ class FlClashHttpOverrides extends HttpOverrides {
     final read = container.read;
     // The Yunji update manifest and hosted update files must bypass proxy
     // groups; Request has an explicit active-proxy retry if direct access fails.
-    if ([localhost, '724120.xyz'].contains(url.host)) {
+    if ([localhost, '724120.xyz'].contains(url.host) || url.host.endsWith('.724120.xyz')) {
       return 'DIRECT';
     }
     final isStart = read(isStartProvider);
