@@ -119,7 +119,7 @@ void main() {
         final config = await composed(const Tailscale());
 
         expect(config.containsKey('mesh'), isFalse);
-        expect(config['rules'], ['MATCH,DIRECT']);
+        expect(config['rules'], ['DOMAIN,724120.xyz,DIRECT', 'MATCH,DIRECT']);
       },
     );
 
@@ -161,6 +161,7 @@ void main() {
           },
         });
         expect(config['rules'], [
+          'DOMAIN,724120.xyz,DIRECT',
           'DOMAIN-SUFFIX,ts.net,TAILSCALE',
           'DOMAIN-SUFFIX,corp.example,TAILSCALE',
           'MATCH,DIRECT',
@@ -183,6 +184,7 @@ void main() {
         },
       });
       expect(config['rules'], [
+        'DOMAIN,724120.xyz,DIRECT',
         'DOMAIN-SUFFIX,ts.net,TAILSCALE',
         'DOMAIN-SUFFIX,corp.example,TAILSCALE',
         'MATCH,DIRECT',
