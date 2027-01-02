@@ -135,6 +135,67 @@ jobs:
           Path('env.json').write_text(json.dumps({'APP_ENV': 'pre'}) + '\n')
           PY
 
+      - name: Apply approved Yunji logo to Android app, splash and About assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageOps, ImageDraw
+
+          source = Path("assets/images/未来地球轨道徽标展演.png")
+          if not source.is_file():
+              raise SystemExit("Approved Yunji logo PNG is missing")
+          with Image.open(source).convert("RGBA") as original:
+              contained = ImageOps.contain(original, (1024, 1024), method=Image.Resampling.LANCZOS)
+              square = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+              square.alpha_composite(contained, ((1024 - contained.width) // 2, (1024 - contained.height) // 2))
+              square.save("assets/images/icon.png", format="PNG")
+              square.save("android/app/src/main/res/drawable-nodpi/yunji_brand_mark_image.png", format="PNG")
+              square.save("android/app/src/main/res/drawable-nodpi/yunji_splash_logo.webp", format="WEBP", lossless=True, quality=100)
+              square.save("assets/images/yunji-final-logo.webp", format="WEBP", lossless=True, quality=100)
+              square.save("assets/images/yunji-logo-724120.png", format="PNG")
+              square.save("android/app/src/main/res/drawable/shanhai_logo.png", format="PNG")
+              square.save("android/app/src/main/res/drawable-xxxhdpi/shanhai_logo.png", format="PNG")
+              square.save("assets/images/icon.ico", format="ICO", sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
+              dark = Image.new("RGB", (1024, 1024), (16, 41, 31))
+              dark.paste(square, mask=square.getchannel("A"))
+              dark.save("assets/images/yunji-brand.jpg", format="JPEG", quality=96)
+              dark.save("assets/yunji-brand.jpg", format="JPEG", quality=96)
+              dark.save("assets/images/shanhai-brand-logo.jpg", format="JPEG", quality=96)
+              dark.save("android/app/src/main/res/drawable-nodpi/shanhai_brand_logo.jpg", format="JPEG", quality=96)
+
+              # Keep legacy pre-adaptive launcher resources on the same approved artwork.
+              density_sizes = {"mdpi":48, "hdpi":72, "xhdpi":96, "xxhdpi":144, "xxxhdpi":192}
+              for density, size in density_sizes.items():
+                  mipmap = Path("android/app/src/main/res") / f"mipmap-{density}"
+                  mipmap.mkdir(parents=True, exist_ok=True)
+                  icon = square.resize((size, size), Image.Resampling.LANCZOS)
+                  icon.save(mipmap / "yunji_launcher.png", format="PNG")
+                  icon.save(mipmap / "yunji_launcher_round.png", format="PNG")
+
+              banner = Image.new("RGBA", (320, 180), (16, 41, 31, 255))
+              mark = ImageOps.contain(square, (150, 150), method=Image.Resampling.LANCZOS)
+              banner.alpha_composite(mark, ((320 - mark.width) // 2, (180 - mark.height) // 2))
+              banner.save("android/app/src/main/res/mipmap-xhdpi/ic_banner.png", format="PNG")
+
+          # The non-adaptive launcher XML uses a bitmap so old Android versions
+          # display the same approved artwork instead of the legacy vector mark.
+          for name in ("yunji_launcher.xml", "yunji_launcher_round.xml"):
+              path = Path("android/app/src/main/res/mipmap-anydpi") / name
+              path.write_text(
+                  '<?xml version="1.0" encoding="utf-8"?>\\n'
+                  '<bitmap xmlns:android="http://schemas.android.com/apk/res/android" '
+                  'android:src="@drawable/yunji_brand_mark_image" android:gravity="center" />\\n',
+                  encoding="utf-8",
+              )
+          old_jpg = Path("android/app/src/main/res/drawable-nodpi/yunji_brand_mark_image.jpg")
+          if old_jpg.exists():
+              old_jpg.unlink()
+          print("Applied the approved Yunji PNG to Android launcher, splash, About and legacy logo assets.")
+          PY
+
       - name: Fetch and verify CA bundle
         working-directory: concord
         shell: bash
