@@ -30,6 +30,9 @@ class Request {
   /// off, because what it fetches is installed, on Windows as administrator.
   @visibleForTesting
   late final Dio releaseDio;
+  late final Dio _updateProxyDio = Dio(
+    BaseOptions(headers: {'User-Agent': browserUa}),
+  )..httpClientAdapter = _OverridesAwareAdapter(_proxyFallbackClient);
 
   String Function(Uri uri)? _proxyFor;
   String Function()? _userAgent;
@@ -65,6 +68,13 @@ class Request {
   HttpClient _verifyingClient() => HttpClient()
     ..badCertificateCallback = ((_, _, _) => false)
     ..findProxy = _findProxy;
+
+  HttpClient _proxyFallbackClient() => HttpClient()
+    ..badCertificateCallback = ((_, _, _) => false)
+    // Ask the active proxy provider for its local proxy endpoint using a
+    // neutral host, so the update-domain DIRECT rule does not disable retry.
+    ..findProxy = (_) =>
+        _proxyFor?.call(Uri.https('proxy-fallback.invalid')) ?? 'DIRECT';
 
   String _findProxy(Uri uri) => _proxyFor?.call(uri) ?? 'DIRECT';
 
@@ -175,8 +185,7 @@ class Request {
   }
 
   Future<UpdateManifest> fetchUpdateManifest() async {
-    // Android native direct HTTP bypasses the active VPN tunnel. Fall back to
-    // the app's current proxy when the direct request cannot reach the host.
+    // Android's native socket bypasses VPN routing entirely.
     if (Platform.isAndroid) {
       try {
         final direct = await Service().directHttp(
@@ -192,22 +201,36 @@ class Request {
         if (status >= 200 && status < 300 && body.isNotEmpty) {
           return UpdateManifest.fromJson(jsonDecode(body));
         }
-        throw FormatException(
-          '直连更新检查失败（HTTP $status）' + (body.isEmpty ? '' : '：$body'),
-        );
+        throw HttpException('HTTP $status');
       } catch (error) {
         commonPrint.log(
-          'Direct update manifest request failed; retrying via current proxy: '
-          '${compactError(error)}',
+          'Native direct update check failed: ${compactError(error)}',
           logLevel: LogLevel.warning,
         );
       }
     }
-    final response = await dio.get<Map<String, dynamic>>(
-      shanhaiUpdateManifestUrl,
-      options: Options(responseType: ResponseType.json),
-    );
-    return UpdateManifest.fromJson(response.data);
+
+    // The update host is DIRECT in the routing table. This first request is
+    // therefore direct on desktop too. Only after it fails do we explicitly
+    // retry through the currently running local proxy.
+    try {
+      final response = await dio.get<Map<String, dynamic>>(
+        shanhaiUpdateManifestUrl,
+        options: Options(responseType: ResponseType.json),
+      );
+      return UpdateManifest.fromJson(response.data);
+    } catch (directError) {
+      commonPrint.log(
+        'Direct update manifest request failed; retrying through active proxy: '
+        '${compactError(directError)}',
+        logLevel: LogLevel.warning,
+      );
+      final response = await _updateProxyDio.get<Map<String, dynamic>>(
+        shanhaiUpdateManifestUrl,
+        options: Options(responseType: ResponseType.json),
+      );
+      return UpdateManifest.fromJson(response.data);
+    }
   }
 
   /// Null when the hosted manifest is not newer than the installed APK.
@@ -337,9 +360,9 @@ class Request {
     }
     final path = join(directory, name);
     await _releaseFile(name, () async {
-      if (app case final android?) {
-        try {
-          // Try Android's native download service first (direct).
+      try {
+        if (app case final android?) {
+          // Android's DownloadManager-backed native transfer is direct.
           await android.downloadFile(
             manifest.apkUrl,
             path,
@@ -347,19 +370,9 @@ class Request {
             onReceiveProgress: onReceiveProgress ?? (_, _) {},
             cancelToken: cancelToken ?? CancelToken(),
           );
-        } catch (directError) {
-          if (cancelToken?.isCancelled == true) rethrow;
-          commonPrint.log(
-            'Direct APK download failed; retrying via current proxy: '
-            '${compactError(directError)}',
-            logLevel: LogLevel.warning,
-          );
-          try {
-            final partial = File(path);
-            if (await partial.exists()) await partial.delete();
-          } on FileSystemException {
-            // The proxy retry will report a useful error if cleanup is denied.
-          }
+        } else {
+          // On macOS/Windows, the update host's routing rule sends this first
+          // request directly; a failed request is retried through the local proxy.
           await releaseDio.downloadUri(
             manifest.apkUrl,
             path,
@@ -367,8 +380,20 @@ class Request {
             cancelToken: cancelToken,
           );
         }
-      } else {
-        await releaseDio.downloadUri(
+      } catch (directError) {
+        if (cancelToken?.isCancelled == true) rethrow;
+        commonPrint.log(
+          'Direct update download failed; retrying through active proxy: '
+          '${compactError(directError)}',
+          logLevel: LogLevel.warning,
+        );
+        try {
+          final partial = File(path);
+          if (await partial.exists()) await partial.delete();
+        } on FileSystemException {
+          // The proxy retry will report a useful error if cleanup is denied.
+        }
+        await _updateProxyDio.downloadUri(
           manifest.apkUrl,
           path,
           onReceiveProgress: onReceiveProgress,

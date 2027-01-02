@@ -18,7 +18,12 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:path/path.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const shanhaiUpdateManifestUrl = 'https://724120.xyz/yunji/update-android.json';
+const _shanhaiUpdateManifestBaseUrl = 'https://724120.xyz/yunji/';
+String get shanhaiUpdateManifestUrl => Platform.isMacOS
+    ? '${_shanhaiUpdateManifestBaseUrl}update-mac.json'
+    : Platform.isWindows
+    ? '${_shanhaiUpdateManifestBaseUrl}update-windows.json'
+    : '${_shanhaiUpdateManifestBaseUrl}update-android.json';
 
 sealed class UpdateState {
   const UpdateState();
@@ -79,12 +84,17 @@ final class UpdateManifest {
       throw const FormatException('Update manifest has no apkUrl');
     }
     final apkUrl = Uri.tryParse(apkUrlValue);
+    final expectedExtension = Platform.isMacOS
+        ? '.dmg'
+        : Platform.isWindows
+        ? '.exe'
+        : '.apk';
     if (apkUrl == null ||
         apkUrl.scheme != 'https' ||
         apkUrl.host.isEmpty ||
-        !apkUrl.path.toLowerCase().endsWith('.apk')) {
-      throw const FormatException(
-        'Update manifest has an invalid HTTPS apkUrl',
+        !apkUrl.path.toLowerCase().endsWith(expectedExtension)) {
+      throw FormatException(
+        'Update manifest has an invalid HTTPS downloadUrl (expected $expectedExtension)',
       );
     }
     if (digestValue is! String) {
