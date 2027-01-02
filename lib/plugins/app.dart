@@ -228,16 +228,17 @@ class App extends AppIconSource {
         (state['received'] as num?)?.toInt() ?? 0,
         (state['total'] as num?)?.toInt() ?? 0,
       );
-      switch (state['status']) {
-        case _downloadSuccessful:
-          return;
-        case _downloadFailed:
-          throw PlatformException(
-            code: 'DIRECT_DOWNLOAD_FAILED',
-            message: state['reason']?.toString().isNotEmpty == true
-                ? state['reason'].toString()
-                : '直连下载失败',
-          );
+      final downloadStatus = state['status'];
+      if (downloadStatus == _downloadSuccessful) {
+        return;
+      }
+      if (downloadStatus == _downloadFailed) {
+        throw PlatformException(
+          code: 'DIRECT_DOWNLOAD_FAILED',
+          message: state['reason']?.toString().isNotEmpty == true
+              ? state['reason'].toString()
+              : '直连下载失败',
+        );
       }
     }
   }
