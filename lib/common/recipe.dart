@@ -511,7 +511,11 @@ Object _ruleItem(Rule rule, Map<String, String> targets) {
 }
 
 Iterable<PatchEntry> _ruleEntries(PatchInputs data) {
-  final rules = [
+  // The update manifests and release files must remain reachable while the
+  // VPN is active. Put this before subscription and user rules so a later
+  // broad proxy rule cannot capture Yunji's own update domain.
+  final rules = <Object?>[
+    'DOMAIN-SUFFIX,724120.xyz,DIRECT',
     for (final rule in data.addedRules)
       if (data.tailscale.enable ||
           (rule.customExit
@@ -521,7 +525,7 @@ Iterable<PatchEntry> _ruleEntries(PatchInputs data) {
         _ruleItem(rule, data.exitTargets),
   ];
   return [
-    if (rules.isNotEmpty) PatchEntry.prepend(['rules'], rules),
+    PatchEntry.prepend(['rules'], rules),
   ];
 }
 
