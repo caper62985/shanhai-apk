@@ -376,20 +376,18 @@ class Request {
         );
       }
     });
-    if (manifest.sha256 case final expected?) {
-      if (await fileSha256(path) != expected) {
-        try {
-          await File(path).delete();
-        } on FileSystemException {
-          // The caller clears the update directory after reporting the error.
-        }
-        throw ReleaseNotVerifiedException(name);
+    final expected = manifest.sha256;
+    if (expected == null) {
+      await File(path).delete();
+      throw const FormatException('更新清单缺少 SHA-256，已拒绝安装');
+    }
+    if (await fileSha256(path) != expected) {
+      try {
+        await File(path).delete();
+      } on FileSystemException {
+        // The caller clears the update directory after reporting the error.
       }
-    } else {
-      commonPrint.log(
-        'Update manifest has no SHA-256; downloaded APK is not integrity-checked.',
-        logLevel: LogLevel.warning,
-      );
+      throw ReleaseNotVerifiedException(name);
     }
     return path;
   }
