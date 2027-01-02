@@ -474,22 +474,29 @@ void main() {
     Request requestServing(Object body) => Request()
       ..dio.httpClientAdapter = _UrlAdapter({manifestKey: () => json(body)});
 
-    test(
-      'parses the chosen manifest format and treats an empty SHA as absent',
-      () {
-        final manifest = UpdateManifest.fromJson({
+    test('parses the Android manifest and requires a SHA-256 digest', () {
+      const digest = 'a' * 64;
+      final manifest = UpdateManifest.fromJson({
+        'versionCode': 2026130406,
+        'versionName': '1.0.0',
+        'downloadUrl': apkUrl,
+        'sha256': digest,
+      });
+
+      expect(manifest.versionCode, 2026130406);
+      expect(manifest.versionName, '1.0.0');
+      expect(manifest.apkUrl, Uri.parse(apkUrl));
+      expect(manifest.sha256, digest);
+      expect(
+        () => UpdateManifest.fromJson({
           'versionCode': 2026130406,
           'versionName': '1.0.0',
-          'apkUrl': apkUrl,
+          'downloadUrl': apkUrl,
           'sha256': '',
-        });
-
-        expect(manifest.versionCode, 2026130406);
-        expect(manifest.versionName, '1.0.0');
-        expect(manifest.apkUrl, Uri.parse(apkUrl));
-        expect(manifest.sha256, isNull);
-      },
-    );
+        }),
+        throwsFormatException,
+      );
+    });
 
     test('rejects an insecure APK URL and malformed checksum', () {
       expect(
@@ -578,14 +585,16 @@ void main() {
       },
     );
 
-    test('allows a manifest with an empty SHA-256', () async {
+    test('rejects a manifest without a SHA-256 before download', () async {
       final request = requestServing(
         () => ResponseBody.fromBytes(package, 200),
       );
 
-      final path = await download(request, null);
-
-      expect(File(path).readAsBytesSync(), package);
+      await expectLater(
+        download(request, null),
+        throwsA(isA<FormatException>()),
+      );
+      expect(directory.listSync(), isEmpty);
     });
 
     test('rejects and removes an APK with a mismatched SHA-256', () async {
