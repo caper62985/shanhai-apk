@@ -18,7 +18,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:path/path.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const shanhaiUpdateManifestUrl = 'https://724120.xyz/shanhai/update.json';
+const shanhaiUpdateManifestUrl = 'https://724120.xyz/yunji/update-android.json';
 
 sealed class UpdateState {
   const UpdateState();
@@ -66,7 +66,7 @@ final class UpdateManifest {
     }
     final versionCode = value['versionCode'];
     final versionName = value['versionName'];
-    final apkUrlValue = value['apkUrl'];
+    final apkUrlValue = value['apkUrl'] ?? value['downloadUrl'];
     final digestValue = value['sha256'];
     final body = value['body'];
     if (versionCode is! int || versionCode <= 0) {
