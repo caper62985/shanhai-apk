@@ -326,7 +326,7 @@ class UpdateAction extends _$UpdateAction with WidgetsBindingObserver {
       );
       await _showUpdateFailure(
         tag,
-        '下载或校验失败：${userFacingErrorMessage(error, currentAppLocalizations)}',
+        '下载或校验失败：${_updateErrorMessage(error)}',
         sourceUri: manifest.apkUrl,
         onRetry: () => _download(manifest),
       );
