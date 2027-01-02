@@ -68,13 +68,22 @@ jobs:
               // The first release already exists. Main-branch builds must still
               // resolve a fresh, monotonically increasing release instead of
               // reaching the APK step with empty tag/versionCode outputs.
-              tag = 'v1.1.4';
-              versionCode = '2027010203';
-              if (releases.data.some(item => item.tag_name === tag)) {
-                throw new Error('Release tag ' + tag + ' already exists; choose the next version.');
-              }
-              if (latestCode >= Number(versionCode)) {
-                throw new Error('versionCode must exceed the latest published versionCode (' + latestCode + ').');
+              // Include orphan tags from earlier failed builds, not only published releases.
+              const refs = await github.request(
+                'GET /repos/{owner}/{repo}/git/matching-refs/{ref}',
+                { owner: context.repo.owner, repo: context.repo.repo, ref: 'tags/v' }
+              );
+              const versions = [...releases.data.map(item => item.tag_name), ...refs.data.map(item => item.ref.split('/').pop())]
+                .map(value => value.match(semver))
+                .filter(Boolean)
+                .map(match => match.slice(1).map(Number));
+              versions.sort((a,b) => a[0]-b[0] || a[1]-b[1] || a[2]-b[2]);
+              const latest = versions.length ? versions[versions.length - 1] : [1, 0, 0];
+              latest[2] += 1;
+              tag = 'v' + latest.join('.');
+              versionCode = String(latestCode + 1);
+              if (Number(versionCode) <= latestCode) {
+                throw new Error('Could not allocate a monotonically increasing versionCode.');
               }
               await github.rest.git.createRef({ owner: context.repo.owner, repo: context.repo.repo, ref: 'refs/tags/' + tag, sha: context.sha });
             }
