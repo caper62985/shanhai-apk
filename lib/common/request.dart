@@ -175,6 +175,34 @@ class Request {
   }
 
   Future<UpdateManifest> fetchUpdateManifest() async {
+    // Android native direct HTTP bypasses the active VPN tunnel. Fall back to
+    // the app's current proxy when the direct request cannot reach the host.
+    if (Platform.isAndroid) {
+      try {
+        final direct = await Service().directHttp(
+          shanhaiUpdateManifestUrl,
+          headers: const {
+            HttpHeaders.acceptHeader: 'application/json',
+            HttpHeaders.cacheControlHeader: 'no-cache',
+          },
+          followRedirects: true,
+        );
+        final status = (direct?['statusCode'] as num?)?.toInt() ?? 0;
+        final body = direct?['body']?.toString() ?? '';
+        if (status >= 200 && status < 300 && body.isNotEmpty) {
+          return UpdateManifest.fromJson(jsonDecode(body));
+        }
+        throw FormatException(
+          '直连更新检查失败（HTTP $status）' + (body.isEmpty ? '' : '：$body'),
+        );
+      } catch (error) {
+        commonPrint.log(
+          'Direct update manifest request failed; retrying via current proxy: '
+          '${compactError(error)}',
+          logLevel: LogLevel.warning,
+        );
+      }
+    }
     final response = await dio.get<Map<String, dynamic>>(
       shanhaiUpdateManifestUrl,
       options: Options(responseType: ResponseType.json),
@@ -310,13 +338,35 @@ class Request {
     final path = join(directory, name);
     await _releaseFile(name, () async {
       if (app case final android?) {
-        await android.downloadFile(
-          manifest.apkUrl,
-          path,
-          title: name,
-          onReceiveProgress: onReceiveProgress ?? (_, _) {},
-          cancelToken: cancelToken ?? CancelToken(),
-        );
+        try {
+          // Try Android's native download service first (direct).
+          await android.downloadFile(
+            manifest.apkUrl,
+            path,
+            title: name,
+            onReceiveProgress: onReceiveProgress ?? (_, _) {},
+            cancelToken: cancelToken ?? CancelToken(),
+          );
+        } catch (directError) {
+          if (cancelToken?.isCancelled == true) rethrow;
+          commonPrint.log(
+            'Direct APK download failed; retrying via current proxy: '
+            '${compactError(directError)}',
+            logLevel: LogLevel.warning,
+          );
+          try {
+            final partial = File(path);
+            if (await partial.exists()) await partial.delete();
+          } on FileSystemException {
+            // The proxy retry will report a useful error if cleanup is denied.
+          }
+          await releaseDio.downloadUri(
+            manifest.apkUrl,
+            path,
+            onReceiveProgress: onReceiveProgress,
+            cancelToken: cancelToken,
+          );
+        }
       } else {
         await releaseDio.downloadUri(
           manifest.apkUrl,
