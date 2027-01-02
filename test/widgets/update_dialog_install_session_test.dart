@@ -362,7 +362,7 @@ void main() {
         await tester.tap(find.widgetWithText(TextButton, 'Open settings'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Update failed'), findsOneWidget);
+        expect(find.text('云际更新失败'), findsOneWidget);
         expect(container.read(appUpdateStateProvider), same(ready));
         expect(File(ready.path).existsSync(), isTrue);
         await tapCancel(tester);
@@ -406,7 +406,7 @@ void main() {
         expect(calls, contains('installPackage'));
         expect(container.read(appUpdateStateProvider), same(ready));
         expect(File(ready.path).existsSync(), isTrue);
-        expect(shows('Update failed'), isFalse);
+        expect(shows('云际更新失败'), isFalse);
       });
 
       testWidgets('a failed session drops the package and says so', (
@@ -414,9 +414,9 @@ void main() {
       ) async {
         status = 1;
         final (container, ready) = await downloaded(tester);
-        await install(tester, container, () => shows('Update failed'));
+        await install(tester, container, () => shows('云际更新失败'));
 
-        expect(find.text('Update failed'), findsOneWidget);
+        expect(find.text('云际更新失败'), findsOneWidget);
         expect(container.read(appUpdateStateProvider), isA<UpdateIdle>());
         expect(File(ready.path).existsSync(), isFalse);
         await tapCancel(tester);
@@ -565,9 +565,9 @@ void main() {
       ) async {
         throwing = 'installPackage';
         final (container, ready) = await downloaded(tester);
-        await install(tester, container, () => shows('Update failed'));
+        await install(tester, container, () => shows('云际更新失败'));
 
-        expect(find.text('Update failed'), findsOneWidget);
+        expect(find.text('云际更新失败'), findsOneWidget);
         expect(container.read(appUpdateStateProvider), isA<UpdateIdle>());
         expect(File(ready.path).existsSync(), isFalse);
         await tapCancel(tester);
@@ -578,9 +578,9 @@ void main() {
       ) async {
         throwing = 'canRequestPackageInstalls';
         final (container, ready) = await downloaded(tester);
-        await install(tester, container, () => shows('Update failed'));
+        await install(tester, container, () => shows('云际更新失败'));
 
-        expect(find.text('Update failed'), findsOneWidget);
+        expect(find.text('云际更新失败'), findsOneWidget);
         expect(calls, isNot(contains('installPackage')));
         expect(container.read(appUpdateStateProvider), same(ready));
         expect(File(ready.path).existsSync(), isTrue);
