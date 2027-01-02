@@ -60,7 +60,7 @@ class UpdateAction extends _$UpdateAction {
         unawaited(
           dialogs.showAlert(
             title: currentAppLocalizations.checkUpdate,
-            message: TextSpan(text: currentAppLocalizations.checkUpdateError),
+            message: const TextSpan(text: '已是最新版'),
           ),
         );
       }
