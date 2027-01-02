@@ -65,7 +65,9 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         )
     }
 
-    private val downloads by lazy { AppDownloadManager(GlobalState.application) }\n\n    private val directDownloads by lazy { DirectDownloadManager(GlobalState.application, scope) }
+    private val downloads by lazy { AppDownloadManager(GlobalState.application) }
+
+    private val directDownloads by lazy { DirectDownloadManager(GlobalState.application, scope) }
 
     private val installer by lazy {
         AppPackageInstaller(
