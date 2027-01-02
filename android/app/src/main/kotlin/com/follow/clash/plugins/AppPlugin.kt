@@ -65,7 +65,7 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         )
     }
 
-    private val downloads by lazy { AppDownloadManager(GlobalState.application) }
+    private val downloads by lazy { AppDownloadManager(GlobalState.application) }\n\n    private val directDownloads by lazy { DirectDownloadManager(GlobalState.application, scope) }
 
     private val installer by lazy {
         AppPackageInstaller(
@@ -276,6 +276,20 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
             }
             "clearDownloads" -> reply(result) {
                 downloads.clear()
+                directDownloads.clear()
+                true
+            }
+            "enqueueDirectDownload" -> reply(result) {
+                directDownloads.enqueue(
+                    requireNotNull(call.argument<String>("url")),
+                    File(requireNotNull(call.argument<String>("path"))),
+                )
+            }
+            "queryDirectDownload" -> reply(result) {
+                directDownloads.query(requireNotNull(call.argument<Number>("id")).toLong())
+            }
+            "cancelDirectDownload" -> reply(result) {
+                directDownloads.cancel(requireNotNull(call.argument<Number>("id")).toLong())
                 true
             }
             "canRequestPackageInstalls" -> result.success(systemActions.canRequestPackageInstalls())
