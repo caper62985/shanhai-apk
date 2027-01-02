@@ -160,6 +160,10 @@ class UpdateAction extends _$UpdateAction with WidgetsBindingObserver {
 
   String _updateErrorMessage(Object error) {
     if (error is DioException) {
+      if (error.error is HandshakeException ||
+          error.error?.toString().toLowerCase().contains('handshake') == true) {
+        return 'TLS 握手中断，请检查网络连接后重试。';
+      }
       final status = error.response?.statusCode;
       if (status != null) return '服务器请求失败（HTTP $status），请稍后重试。';
       return switch (error.type) {
