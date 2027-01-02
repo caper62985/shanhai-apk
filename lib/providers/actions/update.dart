@@ -84,15 +84,13 @@ class UpdateAction extends _$UpdateAction {
     bool? accepted;
     try {
       accepted = await _ask(
-        title: currentAppLocalizations.discoverNewVersion,
+        title: '发现云际新版本',
         message: _releaseSpan(
           globalState.navigatorKey.currentContext!,
           tag,
           manifest.body,
         ),
-        confirmText: canInstall
-            ? currentAppLocalizations.update
-            : currentAppLocalizations.goDownload,
+        confirmText: canInstall ? '立即更新' : currentAppLocalizations.goDownload,
         cancelText: user ? null : currentAppLocalizations.noLongerRemind,
       );
     } finally {
@@ -246,8 +244,12 @@ class UpdateAction extends _$UpdateAction {
         return;
       }
       if (error is ReleaseFileMissingException) {
-        _openUpdateUrl(manifest.apkUrl);
-        dialogs.showBanner(currentAppLocalizations.updateFileMissing);
+        await _showUpdateFailure(
+          tag,
+          '更新文件不存在：${error.name}。请检查发布文件后重试。',
+          sourceUri: manifest.apkUrl,
+          onRetry: () => _download(manifest),
+        );
         return;
       }
       commonPrint.log(
@@ -256,8 +258,9 @@ class UpdateAction extends _$UpdateAction {
       );
       await _showUpdateFailure(
         tag,
-        userFacingErrorMessage(error, currentAppLocalizations),
+        '下载或校验失败：${userFacingErrorMessage(error, currentAppLocalizations)}',
         sourceUri: manifest.apkUrl,
+        onRetry: () => _download(manifest),
       );
     } finally {
       if (identical(_cancelToken, cancelToken)) {
@@ -415,14 +418,17 @@ class UpdateAction extends _$UpdateAction {
     String tag,
     String message, {
     Uri? sourceUri,
+    Future<void> Function()? onRetry,
   }) async {
     final res = await _ask(
-      title: currentAppLocalizations.updateFailed,
+      title: '云际更新失败',
       message: TextSpan(text: message),
-      confirmText: currentAppLocalizations.goDownload,
+      confirmText: onRetry == null ? currentAppLocalizations.goDownload : '重试下载',
     );
     if (res == true) {
-      if (sourceUri case final uri?) {
+      if (onRetry != null) {
+        await onRetry();
+      } else if (sourceUri case final uri?) {
         _openUpdateUrl(uri);
       } else {
         unawaited(_openHostedUpdate());
