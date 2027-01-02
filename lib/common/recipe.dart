@@ -515,7 +515,7 @@ Iterable<PatchEntry> _ruleEntries(PatchInputs data) {
   // VPN is active. Put this before subscription and user rules so a later
   // broad proxy rule cannot capture Yunji's own update domain.
   final rules = <Object?>[
-    'DOMAIN-SUFFIX,724120.xyz,DIRECT',
+    'DOMAIN,724120.xyz,DIRECT',
     for (final rule in data.addedRules)
       if (data.tailscale.enable ||
           (rule.customExit
