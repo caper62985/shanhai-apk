@@ -1,11 +1,54 @@
 part of '../action.dart';
 
 @Riverpod(keepAlive: true)
-class UpdateAction extends _$UpdateAction {
+class UpdateAction extends _$UpdateAction with WidgetsBindingObserver {
+  var _waitingForInstallPermission = false;
   CancelToken? _cancelToken;
 
   @override
-  void build() {}
+  void build() {
+    WidgetsBinding.instance.addObserver(this);
+    ref.onDispose(() {
+      WidgetsBinding.instance.removeObserver(this);
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_waitingForInstallPermission) {
+      return;
+    }
+    _waitingForInstallPermission = false;
+    final download = _state;
+    final android = apkInstaller;
+    if (download is UpdateReady && android != null) {
+      unawaited(_resumeApkInstall(android, download));
+    }
+  }
+
+  Future<void> _resumeApkInstall(App android, UpdateReady download) async {
+    try {
+      if (await android.canRequestPackageInstalls()) {
+        await _installApk(android, download);
+        return;
+      }
+    } catch (error) {
+      _logInstallFailure(error);
+    }
+    _state = download;
+    await _showUpdateFailure(
+      download.tag,
+      '尚未开启允许安装未知应用权限。开启权限后返回云际，会自动继续安装。',
+      sourceUri: download.sourceUri,
+      onRetry: () async {
+        if (await android.canRequestPackageInstalls()) {
+          await _installApk(android, download);
+        } else {
+          await install();
+        }
+      },
+    );
+  }
 
   UpdateState get _state => ref.read(appUpdateStateProvider);
 
@@ -356,20 +399,29 @@ class UpdateAction extends _$UpdateAction {
         ),
         confirmText: currentAppLocalizations.openSettings,
       );
-      if (open != true || await android.openInstallPermissionSettings()) {
-        return false;
+      if (open != true) return false;
+      _waitingForInstallPermission = true;
+      final opened = await android.openInstallPermissionSettings();
+      if (!opened) {
+        _waitingForInstallPermission = false;
+        throw PlatformException(
+          code: 'INSTALL_PERMISSION_SETTINGS_UNAVAILABLE',
+          message: '无法打开允许安装未知应用设置页',
+        );
       }
+      return false;
     } catch (error) {
+      _waitingForInstallPermission = false;
       _logInstallFailure(error);
+      unawaited(
+        _showUpdateFailure(
+          tag,
+          '无法打开安装权限设置：${error is PlatformException ? error.message ?? error.code : error.runtimeType}',
+          sourceUri: sourceUri,
+        ),
+      );
+      return false;
     }
-    unawaited(
-      _showUpdateFailure(
-        tag,
-        currentAppLocalizations.updateInstallFailed,
-        sourceUri: sourceUri,
-      ),
-    );
-    return false;
   }
 
   void _logInstallFailure(Object error) {
