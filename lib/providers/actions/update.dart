@@ -125,7 +125,7 @@ class UpdateAction extends _$UpdateAction with WidgetsBindingObserver {
     final canInstall = switch (asset?.os) {
       ReleaseOs.android => true,
       ReleaseOs.macos => macosAppUpdate?.canReplace == true,
-      ReleaseOs.windows => true,
+      ReleaseOs.windows => manifest.apkUrl.path.toLowerCase().endsWith('.exe'),
       _ => false,
     };
     _state = const UpdatePrompted();
