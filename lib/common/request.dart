@@ -30,6 +30,9 @@ class Request {
   /// off, because what it fetches is installed, on Windows as administrator.
   @visibleForTesting
   late final Dio releaseDio;
+  late final Dio _directUpdateDio = Dio(
+    BaseOptions(headers: {'User-Agent': browserUa}),
+  )..httpClientAdapter = _OverridesAwareAdapter(_directUpdateClient);
   late final Dio _updateProxyDio = Dio(
     BaseOptions(headers: {'User-Agent': browserUa}),
   )..httpClientAdapter = _OverridesAwareAdapter(_proxyFallbackClient);
@@ -68,6 +71,10 @@ class Request {
   HttpClient _verifyingClient() => HttpClient()
     ..badCertificateCallback = ((_, _, _) => false)
     ..findProxy = _findProxy;
+
+  HttpClient _directUpdateClient() => HttpClient()
+    ..badCertificateCallback = ((_, _, _) => false)
+    ..findProxy = (_) => 'DIRECT';
 
   HttpClient _proxyFallbackClient() => HttpClient()
     ..badCertificateCallback = ((_, _, _) => false)
@@ -214,7 +221,7 @@ class Request {
     // therefore direct on desktop too. Only after it fails do we explicitly
     // retry through the currently running local proxy.
     try {
-      final response = await dio.get<Map<String, dynamic>>(
+      final response = await _directUpdateDio.get<Map<String, dynamic>>(
         shanhaiUpdateManifestUrl,
         options: Options(responseType: ResponseType.json),
       );
@@ -373,7 +380,7 @@ class Request {
         } else {
           // On macOS/Windows, the update host's routing rule sends this first
           // request directly; a failed request is retried through the local proxy.
-          await releaseDio.downloadUri(
+          await _directUpdateDio.downloadUri(
             manifest.apkUrl,
             path,
             onReceiveProgress: onReceiveProgress,
