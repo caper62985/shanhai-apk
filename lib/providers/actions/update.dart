@@ -158,13 +158,33 @@ class UpdateAction extends _$UpdateAction with WidgetsBindingObserver {
     return UpdateCheckOutcome.settled;
   }
 
+  String _updateErrorMessage(Object error) {
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      if (status != null) return '服务器请求失败（HTTP $status），请稍后重试。';
+      return switch (error.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout => '连接超时，请检查网络后重试。',
+        DioExceptionType.badCertificate => '服务器 TLS 证书验证失败，请检查系统时间或网络环境。',
+        DioExceptionType.connectionError => '网络连接失败，请检查直连网络或代理后重试。',
+        _ => '更新请求失败，请检查网络后重试。',
+      };
+    }
+    if (error is HandshakeException) {
+      return 'TLS 握手失败，请检查网络连接后重试。';
+    }
+    if (error is SocketException) {
+      return '网络连接失败，请检查网络后重试。';
+    }
+    return userFacingErrorMessage(error, currentAppLocalizations);
+  }
+
   void _report(String title, Object error) {
     unawaited(
       dialogs.showAlert(
         title: title,
-        message: TextSpan(
-          text: userFacingErrorMessage(error, currentAppLocalizations),
-        ),
+        message: TextSpan(text: _updateErrorMessage(error)),
       ),
     );
   }
