@@ -492,7 +492,7 @@ void main() {
           'versionCode': 2026130406,
           'versionName': '1.0.0',
           'downloadUrl': apkUrl,
-          'sha256': '',
+          'sha256': '${'0'.repeat(64)}',
         }),
         throwsFormatException,
       );
