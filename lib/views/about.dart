@@ -231,7 +231,7 @@ class _UpdateProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final progress = download.total > 0
-        ? (download.received / download.total).clamp(0.0, 1.0)
+        ? (download.received / download.total).clamp(0.0, 1.0).toDouble()
         : 0.0;
     return DecoratedBox(
       decoration: ShapeDecoration(
