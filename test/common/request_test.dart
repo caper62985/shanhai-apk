@@ -475,7 +475,7 @@ void main() {
       ..dio.httpClientAdapter = _UrlAdapter({manifestKey: () => json(body)});
 
     test('parses the Android manifest and requires a SHA-256 digest', () {
-      const digest = 'a' * 64;
+      const digest = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
       final manifest = UpdateManifest.fromJson({
         'versionCode': 2026130406,
         'versionName': '1.0.0',
