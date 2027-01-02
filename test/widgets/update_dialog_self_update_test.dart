@@ -109,7 +109,7 @@ class _FailingAdapter implements HttpClientAdapter {
 _FeedAdapter _serveRelease(
   String? body, {
   String? tag = 'v0.8.96',
-  String sha256 = '',
+  String sha256 = 'bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a',
   Future<void>? gate,
 }) {
   final previous = request.dio.httpClientAdapter;
@@ -242,7 +242,7 @@ void main() {
 
     Future<ProviderContainer> startUpdate(
       WidgetTester tester, {
-      String sha256 = '',
+      String sha256 = 'bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a',
     }) async {
       final container = await pumpApp(tester);
       _serveRelease(_bulletsOnly, sha256: sha256);
