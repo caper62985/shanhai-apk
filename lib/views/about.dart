@@ -1,9 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
-import 'package:url_launcher/url_launcher.dart';
-
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -15,77 +12,47 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AboutView extends ConsumerWidget {
+class AboutView extends ConsumerStatefulWidget {
   const AboutView({super.key});
 
-  Future<void> _checkUpdate(BuildContext context, WidgetRef ref) async {
-    const manifests = <String, String>{
-      'android': 'https://724120.xyz/yunji/update-android.json',
-      'macos': 'https://724120.xyz/yunji/update-mac.json',
-      'windows': 'https://724120.xyz/yunji/update-windows.json',
-    };
-    final platform = Platform.isAndroid
-        ? 'android'
-        : Platform.isMacOS
-        ? 'macos'
-        : Platform.isWindows
-        ? 'windows'
-        : null;
-    if (platform == null) {
-      dialogs.showBanner('当前平台暂不支持官网更新检查。', level: BannerLevel.warning);
-      return;
-    }
-    try {
-      final response = await Dio().get<Map<String, dynamic>>(
-        manifests[platform]!,
-        options: Options(responseType: ResponseType.json),
-      );
-      final data = response.data;
-      if (data == null) throw const FormatException('更新清单为空');
-      final versionCode = int.tryParse(data['versionCode'].toString());
-      final versionName = data['versionName']?.toString() ?? '';
-      final downloadUrl = data['downloadUrl']?.toString() ?? '';
-      final sha256 = data['sha256']?.toString() ?? '';
-      final currentBuild = int.tryParse(globalState.packageInfo.buildNumber) ?? 0;
-      final parsedDownloadUrl = Uri.tryParse(downloadUrl);
-      if (versionCode == null || versionName.isEmpty ||
-          parsedDownloadUrl == null ||
-          (parsedDownloadUrl.scheme != 'https') || sha256.isEmpty) {
-        throw const FormatException('更新清单字段不完整');
-      }
-      if (versionCode <= currentBuild) {
-        if (context.mounted) {
-          dialogs.showBanner('当前已是最新版本（${globalState.packageInfo.version}）。',
-              level: BannerLevel.success);
+  @override
+  ConsumerState<AboutView> createState() => _AboutViewState();
+}
+
+class _AboutViewState extends ConsumerState<AboutView>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !Platform.isAndroid) return;
+    final pending = ref.read(appUpdateStateProvider);
+    if (pending is! UpdateReady) return;
+    unawaited(() async {
+      try {
+        if (await apkInstaller?.canRequestPackageInstalls() == true &&
+            mounted &&
+            identical(ref.read(appUpdateStateProvider), pending)) {
+          await ref.read(updateActionProvider.notifier).install();
         }
-        return;
+      } catch (_) {
+        // Keep the verified APK staged; the user can retry from this page.
       }
-      if (!context.mounted) return;
-      final confirmed = await showFloatingDialog<bool>(
-        context: context,
-        child: AlertDialog(
-          title: '发现云际新版本',
-          child: Text('版本：$versionName\\nBuild：$versionCode\\nSHA-256：$sha256'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('稍后更新'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('前往下载'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed == true) {
-        await launchUrl(parsedDownloadUrl, mode: LaunchMode.externalApplication);
-      }
-    } catch (error) {
-      if (context.mounted) {
-        dialogs.showBanner('官网更新检查失败：$error', level: BannerLevel.error);
-      }
-    }
+    }());
+  }
+
+  Future<void> _checkUpdate(BuildContext context) async {
+    await ref.read(updateActionProvider.notifier).checkUpdate(user: true);
   }
 
   Widget _buildShanhaiStatement(BuildContext context) {
@@ -140,11 +107,11 @@ class AboutView extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  @override
+  Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
-    final isLoading = ref.watch(
-      appUpdateStateProvider.select((state) => state is UpdateChecking),
-    );
+    final updateState = ref.watch(appUpdateStateProvider);
+    final isLoading = updateState is UpdateChecking;
     final filledPrefixIcons = ListLeadingStyle.maybeOf(context)?.toneOf != null;
     final badgeRowHeight = filledPrefixIcons
         ? null
@@ -188,7 +155,7 @@ class AboutView extends ConsumerWidget {
         children: [
           _AboutHero(
             onCheckUpdate: () {
-              _checkUpdate(context, ref);
+              _checkUpdate(context);
             },
             onEnterDeveloperMode: () {
               ref
@@ -200,6 +167,21 @@ class AboutView extends ConsumerWidget {
               );
             },
           ),
+          if (updateState is UpdateDownloading) ...[
+            const SizedBox(height: 12),
+            _UpdateProgress(download: updateState),
+          ],
+          if (updateState is UpdateReady) ...[
+            const SizedBox(height: 12),
+            TonalButton(
+              size: TonalButtonSize.bar,
+              glyph: AppGlyphs.sync,
+              label: '安装云际 ${updateState.tag}',
+              onPressed: () => unawaited(
+                ref.read(updateActionProvider.notifier).install(),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           _buildShanhaiStatement(context),
           const SizedBox(height: 8),
@@ -233,6 +215,68 @@ class AboutView extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _UpdateProgress extends StatelessWidget {
+  const _UpdateProgress({required this.download});
+
+  final UpdateDownloading download;
+
+  String _size(int bytes) => '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final progress = download.total > 0
+        ? (download.received / download.total).clamp(0.0, 1.0)
+        : 0.0;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: context.raisedSurfaceLevel.colorOf(colorScheme),
+        shape: AppShape.xl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('正在下载云际 ${download.tag}',
+                style: AppTextStyle.headline.of(context, emphasized: true)),
+            const SizedBox(height: 8),
+            Text(
+              download.total > 0
+                  ? '${_size(download.received)} / ${_size(download.total)}（${(progress * 100).round()}%）'
+                  : '已下载 ${_size(download.received)}',
+              style: AppTextStyle.subheadline.of(context).copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                height: 6,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: download.total > 0 ? progress : 0.08,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: colorScheme.primary),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
