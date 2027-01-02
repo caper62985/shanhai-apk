@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -19,38 +18,7 @@ class AboutView extends ConsumerStatefulWidget {
   ConsumerState<AboutView> createState() => _AboutViewState();
 }
 
-class _AboutViewState extends ConsumerState<AboutView>
-    with WidgetsBindingObserver {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || !Platform.isAndroid) return;
-    final pending = ref.read(appUpdateStateProvider);
-    if (pending is! UpdateReady) return;
-    unawaited(() async {
-      try {
-        if (await apkInstaller?.canRequestPackageInstalls() == true &&
-            mounted &&
-            identical(ref.read(appUpdateStateProvider), pending)) {
-          await ref.read(updateActionProvider.notifier).install();
-        }
-      } catch (_) {
-        // Keep the verified APK staged; the user can retry from this page.
-      }
-    }());
-  }
-
+class _AboutViewState extends ConsumerState<AboutView> {
   Future<void> _checkUpdate(BuildContext context) async {
     await ref.read(updateActionProvider.notifier).checkUpdate(user: true);
   }
