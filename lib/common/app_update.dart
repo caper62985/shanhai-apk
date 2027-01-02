@@ -84,17 +84,18 @@ final class UpdateManifest {
       throw const FormatException('Update manifest has no apkUrl');
     }
     final apkUrl = Uri.tryParse(apkUrlValue);
-    final expectedExtension = Platform.isMacOS
-        ? '.dmg'
+    final downloadPath = apkUrl?.path.toLowerCase() ?? '';
+    final validExtension = Platform.isMacOS
+        ? downloadPath.endsWith('.dmg')
         : Platform.isWindows
-        ? '.exe'
-        : '.apk';
+        ? downloadPath.endsWith('.exe') || downloadPath.endsWith('.zip')
+        : downloadPath.endsWith('.apk');
     if (apkUrl == null ||
         apkUrl.scheme != 'https' ||
         apkUrl.host.isEmpty ||
-        !apkUrl.path.toLowerCase().endsWith(expectedExtension)) {
-      throw FormatException(
-        'Update manifest has an invalid HTTPS downloadUrl (expected $expectedExtension)',
+        !validExtension) {
+      throw const FormatException(
+        'Update manifest has an invalid HTTPS downloadUrl for this platform',
       );
     }
     if (digestValue is! String) {
